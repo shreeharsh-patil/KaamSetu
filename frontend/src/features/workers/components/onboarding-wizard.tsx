@@ -1,145 +1,166 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, MapPin, Navigation } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useMutation } from "@tanstack/react-query";
+import { motion } from "motion/react";
+import { ChevronLeft } from "@/components/icons";
+import { softSpring, Swap } from "@/components/motion";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/use-auth";
 import { workersApi } from "../api";
-import type { SkillLevel, WorkerAvailability, WorkerEnrollmentRequest } from "../types";
+import { errorMessage } from "./format";
+import { draftFromProfile, INITIAL_DRAFT, stepProblem, STEPS, STORAGE_KEY, toEnrollment, type Draft, type StepId } from "./onboarding/draft";
+import { BioStep, FinishStep, LocationStep, NameStep, RadiusStep, RateStep, TownStep } from "./onboarding/place-steps";
+import type { StepProps } from "./onboarding/step-props";
+import { ExperienceStep, LanguagesStep, LevelStep, SkillsStep, TradeStep } from "./onboarding/trade-steps";
 
-const STORAGE_KEY = "kaamsetu_worker_onboarding_draft";
-type Draft = Omit<WorkerEnrollmentRequest, "serviceLocation" | "skills"> & {
-  coordinates?: [number, number];
-  skillIds: string[];
-  experienceYears: number;
-  skillLevel: SkillLevel;
+const VIEWS: Record<StepId, (props: StepProps) => React.ReactNode> = {
+  name: NameStep,
+  trade: TradeStep,
+  skills: SkillsStep,
+  experience: ExperienceStep,
+  level: LevelStep,
+  languages: LanguagesStep,
+  location: LocationStep,
+  town: TownStep,
+  radius: RadiusStep,
+  rate: RateStep,
+  bio: BioStep,
+  finish: FinishStep,
 };
 
-const INITIAL_DRAFT: Draft = {
-  displayName: "",
-  primaryCategoryId: "",
-  skillIds: [],
-  experienceYears: 0,
-  skillLevel: "INTERMEDIATE",
-  bio: "",
-  languages: ["en"],
-  serviceArea: { city: "", pincode: "" },
-  serviceRadiusKm: 15,
-  pricing: { hourlyRate: 350, currency: "INR" },
-  availabilityStatus: "OFFLINE",
-};
+function readSaved(): { draft: Draft; index: number } | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
+    if (!saved) return null;
+    // Older drafts were stored as the bare object.
+    const draft = { ...INITIAL_DRAFT, ...(saved.draft ?? saved) } as Draft;
+    return { draft, index: Math.min(STEPS.length - 1, Math.max(0, Number(saved.index) || 0)) };
+  } catch {
+    return null;
+  }
+}
 
 export function OnboardingWizard() {
   const router = useRouter();
-  const { refreshUser } = useAuth();
-  const [draft, setDraft] = useState<Draft>(() => {
-    if (typeof window === "undefined") return INITIAL_DRAFT;
-    const saved = sessionStorage.getItem(STORAGE_KEY);
-    if (!saved) return INITIAL_DRAFT;
-    try { return { ...INITIAL_DRAFT, ...JSON.parse(saved) as Draft }; } catch { return INITIAL_DRAFT; }
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [locating, setLocating] = useState(false);
+  const { user, refreshUser } = useAuth();
+  const [draft, setDraft] = useState<Draft>(INITIAL_DRAFT);
+  const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [ready, setReady] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const loaded = useRef(false);
 
-  useEffect(() => { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft)); }, [draft]);
+  // Restore after mount so server and client render the same first frame.
+  useEffect(() => {
+    if (loaded.current || !user) return;
+    loaded.current = true;
+    const saved = readSaved();
+    if (saved) {
+      setDraft(saved.draft);
+      setIndex(saved.index);
+      setReady(true);
+      return;
+    }
+    const start = (next: Draft) => {
+      setDraft(next);
+      setReady(true);
+    };
+    const fresh = { ...INITIAL_DRAFT, displayName: user.fullName ?? "" };
+    if (user.role !== "WORKER") return start(fresh);
+    workersApi.me().then(
+      (profile) => start(profile.onboardingComplete ? draftFromProfile(profile) : fresh),
+      () => start(fresh)
+    );
+  }, [user]);
 
-  const categoriesQuery = useQuery({ queryKey: ["service-categories"], queryFn: workersApi.categories });
-  const skillsQuery = useQuery({
-    queryKey: ["service-skills", draft.primaryCategoryId],
-    queryFn: () => workersApi.skills(draft.primaryCategoryId),
-    enabled: Boolean(draft.primaryCategoryId),
-  });
-  const enrollMutation = useMutation({
+  useEffect(() => {
+    if (ready) sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ draft, index }));
+  }, [draft, index, ready]);
+
+  const enroll = useMutation({
     mutationFn: workersApi.enroll,
     onSuccess: async () => {
       sessionStorage.removeItem(STORAGE_KEY);
       await refreshUser();
       router.replace("/worker");
     },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "Worker enrollment failed"),
   });
 
-  const detectLocation = () => {
-    if (!navigator.geolocation) { setError("Geolocation is not supported by this browser."); return; }
-    setLocating(true); setError(null);
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => { setDraft((value) => ({ ...value, coordinates: [coords.longitude, coords.latitude] })); setLocating(false); },
-      () => { setError("Location permission is required before your profile can receive nearby jobs."); setLocating(false); },
-      { enableHighAccuracy: true, timeout: 10000 }
+  const step = STEPS[index]!;
+  const View = VIEWS[step];
+  const last = index === STEPS.length - 1;
+
+  const go = (to: number) => {
+    setProblem(null);
+    enroll.reset();
+    setDirection(to > index ? 1 : -1);
+    setIndex(Math.min(STEPS.length - 1, Math.max(0, to)));
+    window.scrollTo({ top: 0 });
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!last) {
+      const issue = stepProblem(step, draft);
+      return issue ? setProblem(issue) : go(index + 1);
+    }
+    // A restored or edited draft may have a gap: send them back to it.
+    const gap = STEPS.findIndex((id) => stepProblem(id, draft));
+    if (gap >= 0) {
+      go(gap);
+      return setProblem(stepProblem(STEPS[gap]!, draft));
+    }
+    enroll.mutate(toEnrollment(draft));
+  };
+
+  if (!ready) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <Skeleton className="h-3 rounded-full" />
+        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+      </div>
     );
-  };
+  }
 
-  const toggleSkill = (skillId: string) => setDraft((value) => ({
-    ...value,
-    skillIds: value.skillIds.includes(skillId) ? value.skillIds.filter((id) => id !== skillId) : [...value.skillIds, skillId],
-  }));
-
-  const submit = () => {
-    setError(null);
-    if (!draft.displayName.trim() || !draft.primaryCategoryId || draft.skillIds.length === 0) return setError("Name, category, and at least one skill are required.");
-    if (!draft.coordinates) return setError("Confirm your real location with GPS before enrolling.");
-    if (!/^\d{6}$/.test(draft.serviceArea.pincode) || draft.serviceArea.city.trim().length < 2) return setError("Enter a valid city and six-digit pincode.");
-    enrollMutation.mutate({
-      displayName: draft.displayName.trim(), primaryCategoryId: draft.primaryCategoryId,
-      skills: draft.skillIds.map((skillId) => ({ skillId, experienceYears: draft.experienceYears, level: draft.skillLevel })),
-      bio: draft.bio?.trim(), languages: draft.languages,
-      serviceLocation: { type: "Point", coordinates: draft.coordinates }, serviceArea: draft.serviceArea,
-      serviceRadiusKm: draft.serviceRadiusKm, pricing: draft.pricing, availabilityStatus: draft.availabilityStatus,
-    });
-  };
-
-  const loadingError = categoriesQuery.error || skillsQuery.error;
   return (
-    <Card className="max-w-2xl mx-auto shadow-md border-border">
-      <CardHeader>
-        <CardTitle>Activate your worker profile</CardTitle>
-        <CardDescription>Your profile stays offline until real category, skills, and location data are saved.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {(error || loadingError) ? <Alert variant="destructive"><AlertDescription>{error || (loadingError instanceof Error ? loadingError.message : "Could not load service catalogue")}</AlertDescription></Alert> : null}
+    <form onSubmit={submit} noValidate className="mx-auto flex max-w-xl flex-col">
+      <div className="flex items-center gap-3">
+        <Button type="button" variant="ghost" size="icon" aria-label="Previous question" disabled={index === 0} onClick={() => go(index - 1)}>
+          <ChevronLeft className="h-6 w-6" />
+        </Button>
+        <div role="progressbar" aria-label="Setup progress" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={index + 1} className="h-3 flex-1 overflow-hidden rounded-full bg-foreground/10">
+          <motion.div className="h-full w-full origin-left rounded-full bg-marigold" initial={false} animate={{ scaleX: (index + 1) / STEPS.length }} transition={softSpring} />
+        </div>
+        <span className="text-sm font-bold tabular-nums">
+          {index + 1}/{STEPS.length}
+        </span>
+      </div>
 
-        <section className="space-y-3">
-          <h2 className="text-sm font-bold">Identity and experience</h2>
-          <Input aria-label="Full name" placeholder="Full name" value={draft.displayName} onChange={(event) => setDraft((value) => ({ ...value, displayName: event.target.value }))} />
-          <Textarea aria-label="Bio" placeholder="Describe your trade experience" value={draft.bio} onChange={(event) => setDraft((value) => ({ ...value, bio: event.target.value }))} />
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Input aria-label="Years of experience" type="number" min={0} max={50} value={draft.experienceYears} onChange={(event) => setDraft((value) => ({ ...value, experienceYears: Number(event.target.value) }))} />
-            <Input aria-label="Languages" placeholder="Languages: en, hi, mr" value={draft.languages.join(", ")} onChange={(event) => setDraft((value) => ({ ...value, languages: event.target.value.split(",").map((item) => item.trim()).filter(Boolean) }))} />
-          </div>
-        </section>
+      <Swap id={step} direction={direction} className="mt-6">
+        <View
+          draft={draft}
+          update={(patch) => {
+            setProblem(null);
+            setDraft((value) => ({ ...value, ...patch }));
+          }}
+          next={() => go(index + 1)}
+        />
+      </Swap>
 
-        <section className="space-y-3">
-          <h2 className="text-sm font-bold">Real service category</h2>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {categoriesQuery.data?.map((category) => <button type="button" key={category.id} onClick={() => setDraft((value) => ({ ...value, primaryCategoryId: category.id, skillIds: [] }))} className={`rounded-xl border p-3 text-left text-sm ${draft.primaryCategoryId === category.id ? "border-primary bg-primary/10 font-bold" : "border-border"}`}>{category.name}</button>)}
-          </div>
-          {draft.primaryCategoryId ? <div className="flex flex-wrap gap-2">{skillsQuery.data?.map((skill) => <button type="button" key={skill.id} onClick={() => toggleSkill(skill.id)} className={`rounded-full border px-3 py-2 text-xs ${draft.skillIds.includes(skill.id) ? "bg-primary text-primary-foreground" : "bg-background"}`}>{skill.name}</button>)}</div> : null}
-        </section>
-
-        <section className="space-y-3">
-          <h2 className="text-sm font-bold">Service location and pricing</h2>
-          <Button type="button" variant="outline" onClick={detectLocation} isLoading={locating} leftIcon={<Navigation className="h-4 w-4" />}>Use my current location</Button>
-          {draft.coordinates ? <p className="text-xs text-emerald-700 flex gap-1"><MapPin className="h-4 w-4" />Location confirmed ({draft.coordinates[1].toFixed(4)}, {draft.coordinates[0].toFixed(4)})</p> : null}
-          <div className="grid sm:grid-cols-2 gap-3">
-            <Input aria-label="Service city" placeholder="City" value={draft.serviceArea.city} onChange={(event) => setDraft((value) => ({ ...value, serviceArea: { ...value.serviceArea, city: event.target.value } }))} />
-            <Input aria-label="Service pincode" placeholder="Pincode" maxLength={6} value={draft.serviceArea.pincode} onChange={(event) => setDraft((value) => ({ ...value, serviceArea: { ...value.serviceArea, pincode: event.target.value.replace(/\D/g, "") } }))} />
-            <Input aria-label="Service radius" type="number" min={1} max={100} value={draft.serviceRadiusKm} onChange={(event) => setDraft((value) => ({ ...value, serviceRadiusKm: Number(event.target.value) }))} />
-            <Input aria-label="Hourly rate" type="number" min={1} value={draft.pricing.hourlyRate ?? ""} onChange={(event) => setDraft((value) => ({ ...value, pricing: { ...value.pricing, hourlyRate: Number(event.target.value) } }))} />
-          </div>
-          <label className="text-sm flex items-center gap-3">Initial availability
-            <select className="rounded-lg border bg-background p-2" value={draft.availabilityStatus} onChange={(event) => setDraft((value) => ({ ...value, availabilityStatus: event.target.value as WorkerAvailability }))}>
-              <option value="OFFLINE">Offline</option><option value="AVAILABLE">Available</option>
-            </select>
-          </label>
-        </section>
-      </CardContent>
-      <CardFooter className="justify-end"><Button onClick={submit} isLoading={enrollMutation.isPending} rightIcon={<CheckCircle2 className="h-4 w-4" />}>Activate worker profile</Button></CardFooter>
-    </Card>
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-6 bg-background px-4 py-3 md:bottom-0">
+        {(problem || enroll.error) && (
+          <p role="alert" className="mb-2 font-semibold text-destructive">
+            {problem ?? errorMessage(enroll.error, "Could not save your profile. Try again.")}
+          </p>
+        )}
+        <Button type="submit" className="h-16 w-full text-xl font-extrabold" isLoading={enroll.isPending}>
+          {last ? "Start working" : step === "bio" && !draft.bio?.trim() ? "Skip" : "Continue"}
+        </Button>
+      </div>
+    </form>
   );
 }

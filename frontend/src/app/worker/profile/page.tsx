@@ -1,323 +1,164 @@
 "use client";
 
-import {
-  User as UserIcon,
-  Phone,
-  Mail,
-  Globe,
-  Calendar,
-  ShieldCheck,
-  ChevronRight,
-  Star,
-  Briefcase,
-  IndianRupee,
-  Wrench,
-  MapPin,
-  FileText,
-  LogOut,
-  Edit3,
-  Award,
-} from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/layout/page-header";
-import { useAuth } from "@/features/auth/use-auth";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { LogOut, Star, Verified } from "@/components/icons";
+import { ToolArt } from "@/components/three/tool-art";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/features/auth/use-auth";
+import { WORKER_KEYS, workersApi } from "@/features/workers/api";
+import { EditProfileSheet } from "@/features/workers/components/edit-profile-sheet";
+import { errorMessage } from "@/features/workers/components/format";
+import { ShareProfile } from "@/features/workers/components/share-profile";
+import { Empty, Problem, RowLink } from "@/features/workers/components/states";
+import { useTrade } from "@/features/workers/components/use-trade";
+import { WorkArea } from "@/features/workers/components/work-area";
+import type { WorkerProfile } from "@/features/workers/types";
+import { SUPPORTED_LOCALES } from "@/lib/i18n/types";
+import { formatMoney } from "@/lib/money/format-money";
 
-export default function WorkerProfilePage() {
+const languageName = (code: string) => SUPPORTED_LOCALES.find((l) => l.code === code)?.nativeName ?? code;
+
+function Profile({ profile }: { profile: WorkerProfile }) {
   const { user, logout } = useAuth();
   const router = useRouter();
+  const { trade, name: tradeName } = useTrade(profile);
+  const [editing, setEditing] = useState(false);
+  const verified = profile.verificationStatus === "VERIFIED";
 
-  const handleLogout = async () => {
+  const signOut = async () => {
     await logout();
     router.push("/");
   };
 
-  if (!user) return null;
-
-  const memberSince = user.createdAt
-    ? new Date(user.createdAt).toLocaleDateString("en-IN", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-    : "—";
-
   return (
-    <div className="max-w-4xl space-y-6">
-      <PageHeader
-        title="Trade Profile"
-        subtitle="Manage your worker profile, trade details, and documents"
-      />
-
-        {/* Profile Header Card */}
-        <Card className="p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-            {/* Avatar */}
-            <div className="relative">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-primary font-extrabold text-2xl border-3 border-primary/20">
-                {(user.fullName || user.phoneNumber).slice(0, 2).toUpperCase()}
-              </div>
-              {user.phoneVerified && (
-                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white border-2 border-background">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                </span>
-              )}
-            </div>
-
-            {/* Info */}
-            <div className="flex-1 text-center sm:text-left space-y-1.5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-bold text-foreground">
-                  {user.fullName || "Worker"}
-                </h2>
-                <Badge variant="default" className="text-[10px] py-0.5 px-2 font-bold uppercase w-fit mx-auto sm:mx-0">
-                  {user.role}
-                </Badge>
-                {user.phoneVerified && (
-                  <Badge variant="success" className="text-[10px] py-0.5 px-2 font-bold w-fit mx-auto sm:mx-0">
+    <div className="mx-auto max-w-5xl">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="min-w-0 space-y-4">
+          <header className="rounded-3xl bg-enamel p-5 text-white sm:p-7">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <h1 className="font-display text-4xl break-words">{profile.displayName}</h1>
+                <p className="mt-1 text-lg text-white/85">
+                  {[tradeName, profile.serviceArea?.city].filter(Boolean).join(", ")}
+                </p>
+                {verified && (
+                  <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-marigold px-3 py-1 font-bold text-ink">
+                    <Verified weight="fill" className="h-5 w-5" />
                     Verified
-                  </Badge>
+                  </p>
                 )}
               </div>
-              <p className="text-sm text-muted-foreground font-mono">{user.phoneNumber}</p>
-              {user.email && (
-                <p className="text-sm text-muted-foreground">{user.email}</p>
-              )}
+              <ToolArt trade={trade} className="h-28 w-28 shrink-0" sizes="112px" priority />
             </div>
+            <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-white/20 pt-4">
+              <div>
+                <dt className="text-sm text-white/80">Jobs done</dt>
+                <dd className="font-display text-3xl tabular-nums">{profile.stats.completedJobs}</dd>
+              </div>
+              <div>
+                <dt className="text-sm text-white/80">Rating</dt>
+                <dd className="flex items-center gap-1 font-display text-3xl tabular-nums">
+                  {profile.rating.count > 0 ? (
+                    <>
+                      {profile.rating.average.toFixed(1)}
+                      <Star weight="fill" aria-label="stars" className="h-5 w-5 text-marigold" />
+                    </>
+                  ) : (
+                    <span className="font-sans text-base font-semibold">None yet</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-sm text-white/80">Per hour</dt>
+                <dd className="font-display text-3xl tabular-nums">
+                  {profile.pricing.hourlyRate ? formatMoney(profile.pricing.hourlyRate) : <span className="font-sans text-base font-semibold">Not set</span>}
+                </dd>
+              </div>
+            </dl>
+          </header>
 
-            {/* Edit Button */}
-            <Button variant="outline" size="sm" className="rounded-xl gap-1.5 shrink-0">
-              <Edit3 className="h-3.5 w-3.5" />
-              <span>Edit Profile</span>
-            </Button>
-          </div>
-        </Card>
+          <ShareProfile profile={profile} trade={tradeName} />
 
-        {/* Stats Summary */}
-        <div className="grid grid-cols-3 gap-3">
-          <Card className="p-4 text-center space-y-1">
-            <div className="flex items-center justify-center">
-              <Briefcase className="h-5 w-5 text-primary" />
+          <section className="rounded-2xl bg-card p-5" aria-labelledby="about">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="about" className="text-2xl font-bold tracking-tight">
+                About you
+              </h2>
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                Edit
+              </Button>
             </div>
-            <p className="text-2xl font-extrabold text-foreground">0</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Jobs Done</p>
-          </Card>
-          <Card className="p-4 text-center space-y-1">
-            <div className="flex items-center justify-center">
-              <Star className="h-5 w-5 text-amber-500 fill-amber-500" />
-            </div>
-            <p className="text-2xl font-extrabold text-foreground">—</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Rating</p>
-          </Card>
-          <Card className="p-4 text-center space-y-1">
-            <div className="flex items-center justify-center">
-              <IndianRupee className="h-5 w-5 text-emerald-600" />
-            </div>
-            <p className="text-2xl font-extrabold text-foreground">₹0</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Total Earned</p>
-          </Card>
+            <p className="mt-2 whitespace-pre-wrap text-lg">{profile.bio || <span className="text-muted-foreground">Add a few lines about your work.</span>}</p>
+            {profile.skills.length > 0 && (
+              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Skills">
+                {profile.skills.map((skill) => (
+                  <li key={skill.skillId} className="rounded-full bg-secondary px-3 py-1.5 font-semibold">
+                    {skill.skillName ?? "Skill"}
+                    <span className="ml-1.5 font-normal text-muted-foreground">{skill.experienceYears} yr</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {profile.languages.length > 0 && (
+              <p className="mt-4 text-muted-foreground">
+                Speaks <span className="font-semibold text-foreground">{profile.languages.map(languageName).join(", ")}</span>
+              </p>
+            )}
+          </section>
         </div>
 
-        {/* Trade Information */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Trade Information</h3>
-          <Card className="divide-y divide-border/60">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-50 text-orange-600 dark:bg-orange-950">
-                  <Wrench className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Specialization</p>
-                  <p className="text-sm font-semibold text-foreground">Not configured yet</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
+        <div className="min-w-0 space-y-4">
+          <WorkArea profile={profile} />
+          <nav aria-label="More" className="divide-y divide-border border-y border-border">
+            <RowLink href="/worker/verification" title="Get verified" detail={verified ? "You are verified" : "Send your documents"} />
+            <RowLink href="/worker/schedule" title="My week" detail="Jobs by day and time" />
+            <RowLink href="/worker/earnings" title="Earnings" detail="Money in, money out" />
+            <RowLink href="/worker/onboarding" title="Change trade or location" detail="Goes through the setup questions again" />
+          </nav>
+          {user && (
+            <div className="pt-2">
+              <p className="text-muted-foreground">
+                Signed in as <span className="font-semibold tabular-nums text-foreground">{user.phoneNumber}</span>
+              </p>
+              <Button variant="outline" className="mt-3 w-full text-destructive" onClick={signOut} leftIcon={<LogOut className="h-5 w-5" />}>
+                Sign out
+              </Button>
             </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
-                  <IndianRupee className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Hourly Rate</p>
-                  <p className="text-sm font-semibold text-foreground">Not set</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950">
-                  <MapPin className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Service Radius</p>
-                  <p className="text-sm font-semibold text-foreground">15 km (default)</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950">
-                  <Award className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Skills & Certifications</p>
-                  <p className="text-sm font-semibold text-foreground">Add your trade skills</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-          </Card>
+          )}
         </div>
-
-        {/* Personal Information */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Personal Information</h3>
-          <Card className="divide-y divide-border/60">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <UserIcon className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Full Name</p>
-                  <p className="text-sm font-semibold text-foreground">{user.fullName || "Not set"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950">
-                  <Phone className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Phone Number</p>
-                  <p className="text-sm font-semibold text-foreground font-mono">{user.phoneNumber}</p>
-                </div>
-              </div>
-              {user.phoneVerified && (
-                <Badge variant="success" className="text-[10px] py-0 px-2">Verified</Badge>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950">
-                  <Mail className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Email</p>
-                  <p className="text-sm font-semibold text-foreground">{user.email || "Not set"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950">
-                  <Globe className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Preferred Language</p>
-                  <p className="text-sm font-semibold text-foreground capitalize">{user.preferredLanguage || "English"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-          </Card>
-        </div>
-
-        {/* Account */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Account</h3>
-          <Card className="divide-y divide-border/60">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
-                  <Calendar className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Member Since</p>
-                  <p className="text-sm font-semibold text-foreground">{memberSince}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Account Status</p>
-                  <p className="text-sm font-semibold text-foreground capitalize">{user.status}</p>
-                </div>
-              </div>
-              <Badge
-                variant={user.status === "ACTIVE" ? "success" : user.status === "SUSPENDED" ? "destructive" : "warning"}
-                className="text-[10px] py-0 px-2 font-bold"
-              >
-                {user.status}
-              </Badge>
-            </div>
-          </Card>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Quick Actions</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Link href="/worker/onboarding" className="block">
-              <Card className="p-4 flex items-center gap-3 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <FileText className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-foreground">Manage Documents</p>
-                  <p className="text-xs text-muted-foreground">Aadhaar, PAN & trade certificates</p>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Card>
-            </Link>
-
-            <Link href="/worker/earnings" className="block">
-              <Card className="p-4 flex items-center gap-3 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
-                  <IndianRupee className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-foreground">Bank & Payout Details</p>
-                  <p className="text-xs text-muted-foreground">Configure payment withdrawal</p>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Card>
-            </Link>
-          </div>
-        </div>
-
-        {/* Logout */}
-        <div className="pt-2">
-          <Button
-            variant="outline"
-            className="w-full rounded-xl text-destructive hover:text-destructive hover:bg-destructive/5 border-destructive/30"
-            onClick={handleLogout}
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            Sign Out
-          </Button>
-        </div>
+      </div>
+      <EditProfileSheet profile={profile} open={editing} onOpenChange={setEditing} />
     </div>
   );
+}
+
+export default function WorkerProfilePage() {
+  const profile = useQuery({ queryKey: WORKER_KEYS.profile, queryFn: workersApi.me });
+
+  if (profile.isLoading) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4">
+        <Skeleton className="h-64 rounded-3xl" />
+        <Skeleton className="h-14 rounded-full" />
+        <Skeleton className="h-80 rounded-2xl" />
+      </div>
+    );
+  }
+  if (!profile.data) {
+    return <Problem title="Could not load your profile" detail={errorMessage(profile.error, "Check your network.")} onRetry={() => profile.refetch()} />;
+  }
+  if (!profile.data.onboardingComplete) {
+    return (
+      <Empty className="mx-auto max-w-xl" title="Finish your profile" detail="Tell us your trade and where you work.">
+        <Button asChild size="lg">
+          <Link href="/worker/onboarding">Finish my profile</Link>
+        </Button>
+      </Empty>
+    );
+  }
+  return <Profile profile={profile.data} />;
 }

@@ -1,359 +1,165 @@
 "use client";
 
 import { use, useState } from "react";
-import Link from "next/link";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Phone,
-  MessageSquare,
-  Navigation,
-  CheckCircle2,
-  Car,
-  AlertTriangle,
-  Receipt,
-  MapPin,
-  Sparkles,
-  Star,
-  Loader2,
-} from "lucide-react";
-import { Container } from "@/components/layout/container";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { StatusBadge } from "@/components/shared/status-badge";
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "motion/react";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { JobTimeline } from "@/components/shared/job-timeline";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { ToolArt } from "@/components/three/tool-art";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ExpenseSheet } from "@/features/earnings/components/expense-sheet";
 import { jobsApi } from "@/features/jobs/api";
-import { reviewsApi } from "@/features/reviews/api";
+import type { Job } from "@/features/jobs/types";
+import { errorMessage, formatWhen, jobTrade } from "@/features/workers/components/format";
+import { ContactRow } from "@/features/workers/components/job/contact-row";
+import { RateCustomer } from "@/features/workers/components/job/rate-customer";
+import { StepTimes } from "@/features/workers/components/job/step-times";
+import { BackLink, Problem } from "@/features/workers/components/states";
+import { NEXT_STEP, useAdvanceJob } from "@/features/workers/components/use-advance-job";
+import { useWords } from "@/features/workers/components/words";
 import { QUERY_KEYS } from "@/lib/api/query-keys";
-import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { formatMoney } from "@/lib/money/format-money";
 
-export default function WorkerActiveJobPage({
-  params,
-}: {
-  params: Promise<{ jobId: string }>;
-}) {
-  const { jobId } = use(params);
-  const queryClient = useQueryClient();
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [reviewError, setReviewError] = useState<string | null>(null);
-  const [reviewSubmitted, setReviewSubmitted] = useState(false);
+const HINTS: Partial<Record<Job["status"], string>> = {
+  ACCEPTED: "When you leave for the job, tap below so the customer knows.",
+  EN_ROUTE: "Tap below when you reach the door.",
+  ARRIVED: "Agree the work with the customer, then start.",
+  IN_PROGRESS: "Show the customer the finished work before you close the job.",
+};
 
-  const { data: job, isLoading, error } = useQuery({
-    queryKey: QUERY_KEYS.JOBS.DETAIL(jobId),
-    queryFn: () => jobsApi.getJobById(jobId),
-    refetchInterval: 4000,
-  });
-
-  const advanceMutation = useMutation({
-    mutationFn: (action: "start-travel" | "arrive" | "start" | "complete") =>
-      jobsApi.advanceJobState(jobId, action),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.JOBS.DETAIL(jobId) });
-    },
-  });
-
-  const submitReviewMutation = useMutation({
-    mutationFn: () => reviewsApi.submitReview(jobId, {
-      overallRating: rating,
-      qualityRating: rating,
-      punctualityRating: rating,
-      communicationRating: rating,
-      comment: comment.trim(),
-    }),
-    onSuccess: () => {
-      setReviewSubmitted(true);
-      setReviewError(null);
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.JOBS.DETAIL(jobId) });
-    },
-    onError: (error: unknown) => {
-      setReviewError(error instanceof Error ? error.message : "Unable to submit your review. Please try again.");
-    },
-  });
-
-  if (isLoading) {
-    return (
-      <Container className="py-12 max-w-2xl space-y-4">
-        <div className="h-44 rounded-2xl bg-muted/40 animate-pulse border" />
-        <div className="h-64 rounded-2xl bg-muted/40 animate-pulse border" />
-      </Container>
-    );
-  }
-
-  if (error || !job) {
-    return (
-      <Container className="py-12 max-w-lg text-center space-y-4">
-        <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
-        <h2 className="text-xl font-bold">Job Not Found</h2>
-        <p className="text-sm text-muted-foreground">This job ID is invalid or has been cancelled.</p>
-        <Button asChild>
-          <Link href="/worker">Back to Dashboard</Link>
+function DonePanel({ job }: { job: Job }) {
+  const words = useWords();
+  const [addingExpense, setAddingExpense] = useState(false);
+  const [rating, setRating] = useState(false);
+  return (
+    <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl bg-marigold p-5 text-ink sm:p-7">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-xl font-bold">Job done</p>
+          {job.estimatedPrice ? <p className="font-display text-6xl tabular-nums">{formatMoney(job.estimatedPrice)}</p> : null}
+        </div>
+        <ToolArt trade={jobTrade(job.category, job.title)} className="h-24 w-24" sizes="96px" />
+      </div>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <Button className="bg-ink text-white hover:bg-enamel-deep" onClick={() => setAddingExpense(true)}>
+          {words("addExpense")}
         </Button>
-      </Container>
-    );
-  }
+        <Button variant="outline" className="border-ink/30 text-ink hover:border-ink" onClick={() => setRating(true)}>
+          Rate customer
+        </Button>
+      </div>
+      <ExpenseSheet open={addingExpense} onOpenChange={setAddingExpense} jobId={job.id} />
+      <RateCustomer jobId={job.id} open={rating} onOpenChange={setRating} />
+    </motion.div>
+  );
+}
 
-  const isCompleted = job.status === "COMPLETED";
+function Runner({ job }: { job: Job }) {
+  const words = useWords();
+  const advance = useAdvanceJob(job.id);
+  const [confirming, setConfirming] = useState(false);
+  const step = NEXT_STEP[job.status];
+  const live = Boolean(step);
 
   return (
-    <Container className="py-6 max-w-2xl space-y-6">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon">
-            <Link href="/worker">
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-foreground">{job.title}</h1>
-              <StatusBadge status={job.status} />
-            </div>
-            <p className="text-xs text-muted-foreground">Reference #{job.id.slice(-8)}</p>
-          </div>
-        </div>
+    <div className="mx-auto max-w-2xl">
+      <BackLink href="/worker/jobs">All jobs</BackLink>
+
+      <div className="mt-2">
+        <StatusBadge status={job.status} />
+      </div>
+      <h1 className="mt-2 text-3xl font-bold leading-tight tracking-tight">{job.title}</h1>
+      <p className="mt-1 text-lg text-muted-foreground">{formatWhen(job.preferredTime)}</p>
+
+      <div className="mt-5">
+        <JobTimeline status={job.status} />
+        <StepTimes jobId={job.id} status={job.status} />
       </div>
 
-      {/* Lifecycle Progress Bar */}
-      <Card className="p-4">
-        <JobTimeline status={job.status} />
-      </Card>
+      <div className="mt-6 space-y-6">
+        {job.status === "COMPLETED" && <DonePanel job={job} />}
+        {live && <ContactRow job={job} />}
 
-      {/* Primary Action Button Bar based on current backend status */}
-      <Card className="border-primary/40 bg-primary/5">
-        <CardContent className="p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Current Stage Action
-            </span>
-            <Badge variant="outline" className="font-bold text-[11px]">
-              {job.status}
-            </Badge>
+        <dl className="divide-y divide-border border-y border-border">
+          <div className="py-4">
+            <dt className="text-sm text-muted-foreground">Address</dt>
+            <dd className="mt-1 text-xl font-bold leading-snug">
+              {job.location.addressLine || job.location.locality}
+              <span className="block text-base font-medium">
+                {job.location.city} {job.location.pincode}
+              </span>
+            </dd>
           </div>
-
-          {job.status === "ACCEPTED" && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                You have accepted this job. Tap below when you are packing tools and heading toward the customer location.
-              </p>
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={advanceMutation.isPending}
-                onClick={() => advanceMutation.mutate("start-travel")}
-              >
-                <Car className="mr-2 h-5 w-5" />
-                {advanceMutation.isPending ? "Updating..." : "Start Travel (I'm En Route)"}
-              </Button>
-            </div>
-          )}
-
-          {job.status === "EN_ROUTE" && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                Customer is notified that you are travelling. Tap below once you reach the premises.
-              </p>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Button asChild variant="outline" className="w-full sm:flex-1">
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${job.location.latitude},${job.location.longitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Navigation className="mr-2 h-4 w-4" /> Open Maps Navigation
-                  </a>
-                </Button>
-                <Button
-                  className="w-full sm:flex-1"
-                  disabled={advanceMutation.isPending}
-                  onClick={() => advanceMutation.mutate("arrive")}
-                >
-                  <CheckCircle2 className="mr-2 h-4 w-4" />
-                  {advanceMutation.isPending ? "Updating..." : "I Have Arrived"}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {job.status === "ARRIVED" && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                Confirm with the customer that work can begin, then start the job.
-              </p>
-              <Button
-                size="lg"
-                className="w-full"
-                disabled={advanceMutation.isPending}
-                onClick={() => advanceMutation.mutate("start")}
-              >
-                Begin Work
-              </Button>
-            </div>
-          )}
-
-          {job.status === "IN_PROGRESS" && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground">
-                Work in progress. Complete only after the customer has inspected the work.
-              </p>
-              <Button
-                size="lg"
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
-                disabled={advanceMutation.isPending}
-                onClick={() => advanceMutation.mutate("complete")}
-              >
-                <CheckCircle2 className="mr-2 h-5 w-5" /> Complete Job
-              </Button>
-            </div>
-          )}
-
-          {isCompleted && (
-            <div className="text-center py-2 space-y-2">
-              <div className="w-12 h-12 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-600 flex items-center justify-center mx-auto">
-                <Sparkles className="h-6 w-6" />
-              </div>
-              <h3 className="font-bold text-base text-foreground">Job Successfully Completed!</h3>
-              <p className="text-xs text-muted-foreground">
-                Payment has been credited to your worker balance. You can record any material costs incurred.
-              </p>
-              <Button asChild variant="outline" className="w-full mt-2">
-                <Link href={`/worker/earnings?jobId=${job.id}`}>
-                  <Receipt className="mr-2 h-4 w-4" /> Log Job Expense / Materials
-                </Link>
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full"
-                onClick={() => {
-                  setReviewError(null);
-                  setReviewSubmitted(false);
-                  setReviewOpen(true);
-                }}
-              >
-                <Star className="mr-2 h-4 w-4" /> Rate customer
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Customer Contact & Unlocked Address Card */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Customer & Location</CardTitle>
-          <CardDescription className="text-xs">
-            Unlocked full address and contact details
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          <div className="flex items-center justify-between pb-3 border-b">
-            <div>
-              <h3 className="font-semibold text-foreground text-sm">{job.customer.name}</h3>
-              <p className="text-xs text-muted-foreground">Customer</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button asChild variant="outline" size="sm">
-                <a href={job.customer.phone ? `tel:${job.customer.phone}` : undefined} aria-disabled={!job.customer.phone}>
-                  <Phone className="mr-1 h-3.5 w-3.5" /> Call
-                </a>
-              </Button>
-              <Button asChild size="sm">
-                <Link href={`/messages/${job.id}`}>
-                  <MessageSquare className="mr-1 h-3.5 w-3.5" /> Chat
-                </Link>
-              </Button>
-            </div>
+          <div className="py-4">
+            <dt className="text-sm text-muted-foreground">Customer</dt>
+            <dd className="mt-1 text-xl font-bold">{job.customer.name}</dd>
           </div>
-
-          <div className="flex items-start gap-2.5">
-            <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-            <div>
-              <span className="text-xs text-muted-foreground block">Complete Address</span>
-              <p className="font-medium text-xs text-foreground">
-                {job.location.addressLine || job.location.locality}, {job.location.city} -{" "}
-                {job.location.pincode}
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <span className="text-xs text-muted-foreground block mb-1">Issue Description</span>
-            <p className="text-xs text-foreground bg-muted/40 p-3 rounded-lg whitespace-pre-wrap">
-              {job.description}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Rate your customer</DialogTitle>
-            <DialogDescription>
-              Share feedback about this completed service experience.
-            </DialogDescription>
-          </DialogHeader>
-
-          {reviewSubmitted ? (
-            <div className="py-6 text-center space-y-2">
-              <Sparkles className="h-10 w-10 text-emerald-600 mx-auto" />
-              <p className="font-semibold">Your review has been submitted.</p>
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              {reviewError ? (
-                <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                  {reviewError}
-                </p>
-              ) : null}
-              <fieldset>
-                <legend className="text-sm font-medium text-foreground">Overall rating</legend>
-                <div className="mt-2 flex gap-1" aria-label="Overall rating">
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <button
-                      key={value}
-                      type="button"
-                      aria-label={`${value} star${value === 1 ? "" : "s"}`}
-                      aria-pressed={value === rating}
-                      onClick={() => setRating(value)}
-                      className="rounded p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <Star className={`h-7 w-7 ${value <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/35"}`} />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              <div className="space-y-1.5">
-                <label htmlFor="customer-review-comment" className="text-sm font-medium text-foreground">
-                  Comment <span className="text-muted-foreground">(optional)</span>
-                </label>
-                <Textarea
-                  id="customer-review-comment"
-                  value={comment}
-                  onChange={(event) => setComment(event.target.value)}
-                  maxLength={1000}
-                  placeholder="Tell us about your experience."
-                  rows={4}
-                />
-              </div>
+          {job.description && (
+            <div className="py-4">
+              <dt className="text-sm text-muted-foreground">The problem</dt>
+              <dd className="mt-1 whitespace-pre-wrap text-lg">{job.description}</dd>
             </div>
           )}
-
-          {!reviewSubmitted ? (
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setReviewOpen(false)}>Cancel</Button>
-              <Button disabled={submitReviewMutation.isPending} onClick={() => submitReviewMutation.mutate()}>
-                {submitReviewMutation.isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Submitting...</> : "Submit review"}
-              </Button>
-            </DialogFooter>
+          {job.estimatedPrice && job.status !== "COMPLETED" ? (
+            <div className="flex items-baseline justify-between gap-3 py-4">
+              <dt className="text-muted-foreground">Pay</dt>
+              <dd className="font-display text-3xl tabular-nums">{formatMoney(job.estimatedPrice)}</dd>
+            </div>
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </dl>
+      </div>
 
-    </Container>
+      {step && (
+        <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-4 bg-background px-4 pb-3 pt-3 md:bottom-0">
+          <p className="mb-2 text-center text-sm font-medium text-muted-foreground">{HINTS[job.status]}</p>
+          <Button
+            variant={step.action === "complete" ? "accent" : "default"}
+            className="h-[72px] w-full text-2xl font-extrabold"
+            isLoading={advance.isPending}
+            onClick={() => (step.action === "complete" ? setConfirming(true) : advance.mutate(step))}
+          >
+            {words(step.word)}
+          </Button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Is the work finished?"
+        description="The customer will be told the job is complete. You can't undo this."
+        confirmText={words("complete")}
+        cancelText="Not yet"
+        onConfirm={() => {
+          setConfirming(false);
+          advance.mutate({ action: "complete", done: "Job done" });
+        }}
+      />
+    </div>
+  );
+}
+
+export default function WorkerActiveJobPage({ params }: { params: Promise<{ jobId: string }> }) {
+  const { jobId } = use(params);
+  const job = useQuery({ queryKey: QUERY_KEYS.JOBS.DETAIL(jobId), queryFn: () => jobsApi.getJobById(jobId), refetchInterval: 4000 });
+
+  if (job.data) return <Runner job={job.data} />;
+  if (job.isLoading) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-12 rounded-full" />
+        <Skeleton className="h-20 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
+      </div>
+    );
+  }
+  return (
+    <div className="mx-auto max-w-2xl">
+      <BackLink href="/worker/jobs">All jobs</BackLink>
+      <Problem title="Could not open this job" detail={errorMessage(job.error, "It may have been cancelled.")} onRetry={() => job.refetch()} />
+    </div>
   );
 }

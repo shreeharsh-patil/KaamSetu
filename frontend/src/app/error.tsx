@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { ErrorState } from "@/components/feedback/error-state";
-import { Container } from "@/components/layout/container";
+import { StateScreen } from "@/components/feedback/state-screen";
+import { Button } from "@/components/ui/button";
 
 export default function GlobalErrorRoute({
   error,
@@ -12,21 +12,15 @@ export default function GlobalErrorRoute({
   reset: () => void;
 }) {
   useEffect(() => {
-    // Log client error to monitoring service (Sentry, etc.)
     console.error("App Route Error caught:", error);
   }, [error]);
 
   return (
-    <div className="flex-1 flex items-center justify-center py-16">
-      <Container size="sm">
-        <ErrorState
-          title="Application Error"
-          message={error.message || "An unexpected error occurred while rendering this page."}
-          digest={error.digest}
-          onRetry={reset}
-          actionText="Reload Page"
-        />
-      </Container>
+    <div className="flex flex-1 items-center">
+      <StateScreen alert trade="plumbing" title="Something broke on our side" actions={<Button onClick={reset}>Try again</Button>}>
+        <p>Nothing you did. Trying again usually fixes it.</p>
+        {error.digest && <p className="mt-1 break-all text-sm">Reference {error.digest}</p>}
+      </StateScreen>
     </div>
   );
 }

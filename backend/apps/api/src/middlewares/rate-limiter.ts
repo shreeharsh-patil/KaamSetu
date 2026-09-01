@@ -146,6 +146,17 @@ export const authRateLimiter = createRateLimiter({
 });
 
 /**
+ * Session refresh runs on every page load and carries a signed token nobody can guess,
+ * so it gets its own, wider budget. Many phones share one carrier IP.
+ */
+export const refreshRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: process.env['NODE_ENV'] === 'test' ? 10000 : 150,
+  prefix: 'refresh',
+  keyGenerator: (req) => req.ip || '127.0.0.1',
+});
+
+/**
  * Rate limiter for generating presigned upload URLs (20 uploads per minute)
  */
 export const uploadRateLimiter = createRateLimiter({

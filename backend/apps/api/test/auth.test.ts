@@ -7,7 +7,7 @@ import { UserModel } from '../src/modules/users/user.model.js';
 import { SessionModel } from '../src/modules/sessions/session.model.js';
 import { UserRole, UserStatus } from '@kaamsetu/types';
 import jwt from 'jsonwebtoken';
-import { env } from '../src/config/index.js';
+import { env, logger } from '../src/config/index.js';
 
 const TEST_MONGODB_URI =
   process.env['MONGODB_URI'] || 'mongodb://localhost:27017/kaamsetu_test';
@@ -253,6 +253,26 @@ describe('Authentication & Session Management (Phase 2)', () => {
       .set('Cookie', secondRefreshTokenCookie);
 
     expect(subsequentLegitRes.status).toBe(401);
+  });
+
+  // The suite runs at 'fatal', which hides faults in the security alert's own logging.
+  it('returns 401, not 500, for a replayed refresh token while the alert is logged', async () => {
+    await request(app).post('/api/v1/auth/request-otp').send({ phone: '9888800019' });
+    const otp = DevOTPProvider.getLastSentOTP('+919888800019')!;
+    const login = await request(app).post('/api/v1/auth/verify-otp').send({ phone: '9888800019', otp });
+    const rotated = (login.headers['set-cookie'] as unknown as string[]).find((c) =>
+      c.startsWith('refreshToken=')
+    )!;
+    await request(app).post('/api/v1/auth/refresh').set('Cookie', rotated);
+
+    const level = logger.level;
+    logger.level = 'error';
+    try {
+      const replay = await request(app).post('/api/v1/auth/refresh').set('Cookie', rotated);
+      expect(replay.status).toBe(401);
+    } finally {
+      logger.level = level;
+    }
   });
 
   it('should successfully logout and revoke session', async () => {

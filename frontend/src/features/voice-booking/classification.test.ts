@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyVoiceDraft, classificationToDraft, getFirstIncompleteStep, getVoiceBookingCompleteness, resolveSkills } from "./classification";
+import { applyVoiceDraft, classificationToDraft, deriveConciseTitle, getFirstIncompleteStep, getVoiceBookingCompleteness, resolveSkills } from "./classification";
 import type { JobCreationFormState, ServiceSkill } from "@/features/jobs/types";
 
 describe("voice booking skill resolution", () => {
@@ -10,6 +10,15 @@ describe("voice booking skill resolution", () => {
 
   it("uses only backend skill IDs and never fabricates one", () => {
     expect(resolveSkills(["leak repair", "unknown task"], skills).map((skill) => skill.id)).toEqual(["pipe-id"]);
+  });
+
+  it("does not match a skill on a generic word such as repair", () => {
+    const more: ServiceSkill[] = [...skills, { id: "toilet-id", name: "Toilet Repair", slug: "toilet-repair", categoryId: "plumbing" }];
+    expect(resolveSkills(["leak repair"], more).map((skill) => skill.id)).toEqual(["pipe-id"]);
+  });
+
+  it("does not add a room the person never mentioned to the title", () => {
+    expect(deriveConciseTitle("My tap is leaking", { suggestedSkills: [], confidence: 0.9 })).toBe("Tap leaking");
   });
 
   it("leaves requirements empty when there is no safe match", () => {

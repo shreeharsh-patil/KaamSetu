@@ -5,28 +5,28 @@ import { cn } from "@/lib/utils";
 import { Spinner } from "./spinner";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] select-none min-h-touch",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full text-[15px] font-semibold transition-[background-color,color,border-color,transform] duration-200 ease-settle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-45 active:scale-[0.97] select-none min-h-touch",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover active:bg-primary/90 font-semibold",
+          "bg-primary text-primary-foreground hover:bg-primary-hover",
         destructive:
-          "bg-destructive text-destructive-foreground shadow-xs hover:opacity-90",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
-          "border border-input bg-card hover:bg-muted/80 hover:text-foreground font-medium",
+          "border-2 border-foreground/15 bg-transparent hover:border-foreground/40",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-2xs hover:bg-secondary/80 font-medium",
-        ghost: "hover:bg-muted/80 hover:text-foreground",
-        link: "text-primary underline-offset-4 hover:underline min-h-0",
+          "bg-secondary text-secondary-foreground hover:bg-foreground/15",
+        ghost: "hover:bg-foreground/[0.07]",
+        link: "min-h-0 rounded-sm text-foreground underline decoration-2 decoration-accent underline-offset-4 hover:decoration-foreground",
         accent:
-          "bg-accent text-accent-foreground font-semibold shadow-xs hover:bg-accent/90",
+          "bg-marigold text-ink hover:bg-marigold-deep",
       },
       size: {
-        default: "h-11 px-4 py-2",
-        sm: "h-9 rounded-lg px-3 text-xs",
-        lg: "h-12 rounded-xl px-6 text-base font-semibold",
-        icon: "h-11 w-11 p-0 rounded-xl",
+        default: "h-12 px-6",
+        sm: "h-9 min-h-0 px-4 text-sm",
+        lg: "h-14 px-8 text-lg",
+        icon: "h-11 w-11 p-0",
       },
     },
     defaultVariants: {

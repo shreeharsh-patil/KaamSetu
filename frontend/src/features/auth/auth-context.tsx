@@ -8,7 +8,7 @@ import {
   useCallback,
   type ReactNode,
 } from "react";
-import { apiClient, setAccessToken, setOnAuthFailure } from "@/lib/api/client";
+import { apiClient, refreshSession, setAccessToken, setOnAuthFailure } from "@/lib/api/client";
 import { syncSocketAuth, disconnectSocket } from "@/lib/socket/socket-client";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import type {
@@ -91,13 +91,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     async function initSession() {
       try {
-        const refreshData = await apiClient<{ accessToken: string }>(
-          API_ENDPOINTS.AUTH.REFRESH,
-          { method: "POST", skipAuth: true }
-        );
+        let session = await refreshSession();
+        // A busy server or a dropped connection is not a sign-out: try a few more times.
+        for (const wait of [1000, 2500, 5000]) {
+          if (session !== "unavailable" || !isSubscribed) break;
+          await new Promise((resolve) => setTimeout(resolve, wait));
+          session = await refreshSession();
+        }
 
-        if (isSubscribed && refreshData?.accessToken) {
-          handleUpdateToken(refreshData.accessToken);
+        if (isSubscribed && typeof session === "object") {
+          handleUpdateToken(session.token);
           const userData = await apiClient<{ user: User }>(API_ENDPOINTS.USERS.ME);
           if (isSubscribed && userData.user) {
             setUser(userData.user);

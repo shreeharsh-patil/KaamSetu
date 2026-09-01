@@ -8,6 +8,7 @@ import {
   type CursorPage,
   type ListJobOffersFilters,
   type IJobOfferView,
+  NotificationType,
 } from '@kaamsetu/types';
 import { IJobOfferRepository, jobOfferRepository } from './job-offer.repository.js';
 import { IJobRepository, jobRepository } from '../jobs/job.repository.js';
@@ -23,6 +24,7 @@ import {
 import { RealtimeGateway, realtimeGateway } from '../../realtime/index.js';
 import { matchingService } from '../matching/matching.service.js';
 import { logger } from '../../config/index.js';
+import { notifyAboutJob } from '../notifications/job-notifications.js';
 
 export interface AcceptOfferResult {
   offer: IJobOfferEntity;
@@ -255,6 +257,13 @@ export class JobOfferService {
       newStatus: JobStatus.ACCEPTED,
       updatedAt: acceptedAt,
     });
+    notifyAboutJob(
+      result.job.customerId,
+      NotificationType.JOB_ACCEPTED,
+      'A worker took your job',
+      `"${result.job.title}" is booked.`,
+      { jobId: offer.jobId }
+    );
 
     return result;
   }

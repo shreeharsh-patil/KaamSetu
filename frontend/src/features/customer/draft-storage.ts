@@ -1,4 +1,4 @@
-import type { JobTimingOption, JobUrgency } from "@/features/jobs/types";
+import type { JobImage, JobTimingOption, JobUrgency } from "@/features/jobs/types";
 
 export interface JobDraft {
   version?: 3;
@@ -22,6 +22,8 @@ export interface JobDraft {
   latitude?: number;
   longitude?: number;
   estimatedPrice?: number;
+  /** Already uploaded photos, so a reload does not lose them. */
+  images?: JobImage[];
   updatedAt?: string;
 }
 

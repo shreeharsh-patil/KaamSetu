@@ -1,326 +1,168 @@
 "use client";
 
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  IndianRupee,
-  Receipt,
-  PlusCircle,
-  Briefcase,
-  Trash2,
-  Loader2,
-} from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { motion } from "motion/react";
+import { Plus } from "@/components/icons";
+import { CountUp, spring } from "@/components/motion";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Select } from "@/components/ui/select";
-import { formatMoney } from "@/lib/money/format-money";
+import { Skeleton } from "@/components/ui/skeleton";
 import { earningsApi } from "@/features/earnings/api";
-import type { EarningsPeriod, ExpenseCategory } from "@/features/earnings/types";
+import { dailyBuckets, daysAgo, monthlyBuckets } from "@/features/earnings/buckets";
+import { EarningsChart } from "@/features/earnings/components/earnings-chart";
+import { ExpenseSheet } from "@/features/earnings/components/expense-sheet";
+import { ExpenseList, JobEarnings } from "@/features/earnings/components/ledger";
+import { WeeklyGoal } from "@/features/earnings/components/weekly-goal";
+import { EARNINGS_KEYS } from "@/features/earnings/keys";
+import type { EarningsPeriod } from "@/features/earnings/types";
+import { errorMessage } from "@/features/workers/components/format";
+import { Problem } from "@/features/workers/components/states";
+import { useWords } from "@/features/workers/components/words";
+import { formatMoney } from "@/lib/money/format-money";
+import { cn } from "@/lib/utils";
 
-export default function WorkerEarningsPage() {
-  const queryClient = useQueryClient();
-  const [period, setPeriod] = useState<EarningsPeriod>("TODAY");
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+const PERIODS: Array<{ id: EarningsPeriod; label: string; days: number | null }> = [
+  { id: "TODAY", label: "Today", days: 1 },
+  { id: "WEEK", label: "7 days", days: 7 },
+  { id: "MONTH", label: "30 days", days: 30 },
+  { id: "CUSTOM", label: "All", days: null },
+];
 
-  const [expenseForm, setExpenseForm] = useState({
-    amount: "",
-    category: "MATERIAL" as ExpenseCategory,
-    note: "",
-    jobId: "",
+const money = (n: number) => formatMoney(Math.round(n));
+
+function Earnings() {
+  const words = useWords();
+  const jobId = useSearchParams().get("jobId") ?? undefined;
+  const [periodId, setPeriodId] = useState<EarningsPeriod>("WEEK");
+  const [adding, setAdding] = useState(Boolean(jobId));
+  const period = PERIODS.find((p) => p.id === periodId)!;
+
+  const since = period.days ? daysAgo(period.days - 1) : undefined;
+  // Today still draws the last seven days, so the day has something to stand beside.
+  const chartDays = period.days ? Math.max(7, period.days) : null;
+  const chartSince = chartDays ? daysAgo(chartDays - 1) : undefined;
+
+  const summary = useQuery({
+    queryKey: [...EARNINGS_KEYS.all, "summary", periodId],
+    queryFn: () => earningsApi.getSummary(since),
+    placeholderData: keepPreviousData,
   });
-
-  const { data: summary, isLoading: summaryLoading } = useQuery({
-    queryKey: ["worker", "earnings", "summary", period],
-    queryFn: () => earningsApi.getEarningsSummary(period),
-  });
-
-  const { data: expenses = [], isLoading: expensesLoading } = useQuery({
-    queryKey: ["worker", "expenses"],
-    queryFn: () => earningsApi.getExpenses(),
-  });
-
-  const { data: earningsJobs = [] } = useQuery({
-    queryKey: ["worker", "earnings", "jobs"],
-    queryFn: () => earningsApi.getEarningsJobs(),
-  });
-
-  const createExpenseMutation = useMutation({
-    mutationFn: () =>
-      earningsApi.createExpense({
-        amount: parseFloat(expenseForm.amount) || 0,
-        category: expenseForm.category,
-        note: expenseForm.note,
-        jobId: expenseForm.jobId || undefined,
-      }),
-    onSuccess: () => {
-      setExpenseModalOpen(false);
-      setExpenseForm({ amount: "", category: "MATERIAL", note: "", jobId: "" });
-      queryClient.invalidateQueries({ queryKey: ["worker", "expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["worker", "earnings"] });
+  const records = useQuery({
+    queryKey: [...EARNINGS_KEYS.all, "records", chartDays],
+    queryFn: async () => {
+      const [jobs, revenue, expenses] = await Promise.all([
+        earningsApi.getJobsSince(chartSince),
+        earningsApi.getRevenueSince(chartSince),
+        earningsApi.getExpensesSince(chartSince),
+      ]);
+      return { jobs, revenue, expenses };
     },
+    placeholderData: keepPreviousData,
   });
 
-  const deleteExpenseMutation = useMutation({
-    mutationFn: (id: string) => earningsApi.deleteExpense(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["worker", "expenses"] });
-      queryClient.invalidateQueries({ queryKey: ["worker", "earnings"] });
-    },
-  });
+  const inPeriod = (iso: string) => !since || new Date(iso) >= since;
+  const data = summary.data;
 
-  const gross = summary?.grossRevenue ?? 0;
-  const totalExp = summary?.expenses ?? 0;
-  const net = summary?.netEarnings ?? (gross - totalExp);
+  // A job belongs to the day its money was booked, the same rule the totals use.
+  const paidOn = new Map(records.data?.revenue.filter((r) => inPeriod(r.createdAt)).map((r) => [r.jobId, r.createdAt]));
+  const paidJobs = (records.data?.jobs ?? []).flatMap((job) => {
+    const completedAt = paidOn.get(job.id);
+    return completedAt ? [{ ...job, completedAt }] : [];
+  });
 
   return (
-    <div className="space-y-6">
-      {/* Top Header & Action */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-            <IndianRupee className="h-6 w-6 text-primary" />
-            Earnings & Expenses Ledger
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Track gross revenue, material costs, and real take-home net profit
-          </p>
-        </div>
-        <Button onClick={() => setExpenseModalOpen(true)}>
-          <PlusCircle className="mr-2 h-4 w-4" /> Record New Expense
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h1 className="font-display text-4xl sm:text-5xl">Earnings</h1>
+        <Button onClick={() => setAdding(true)} leftIcon={<Plus className="h-5 w-5" />}>
+          {words("addExpense")}
         </Button>
       </div>
 
-      {/* Period Tabs */}
-      <Tabs
-        value={period}
-        onValueChange={(val) => setPeriod(val as EarningsPeriod)}
-        className="w-full"
-      >
-        <TabsList className="grid grid-cols-4 w-full sm:w-[400px]">
-          <TabsTrigger value="TODAY">Today</TabsTrigger>
-          <TabsTrigger value="WEEK">This Week</TabsTrigger>
-          <TabsTrigger value="MONTH">This Month</TabsTrigger>
-          <TabsTrigger value="CUSTOM">All Time</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {/* Metrics Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Card className="border-emerald-500/30 bg-emerald-500/5">
-          <CardHeader className="pb-2">
-            <CardDescription className="text-emerald-700 dark:text-emerald-400 font-semibold text-xs">
-              Net Take-Home Earnings
-            </CardDescription>
-            <CardTitle className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
-              {summaryLoading ? "..." : formatMoney(net)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0 text-xs text-muted-foreground">
-            True profit after deducting logged expenses
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs">Gross Customer Inflow</CardDescription>
-            <CardTitle className="text-2xl font-bold text-foreground">
-              {summaryLoading ? "..." : formatMoney(gross)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0 text-xs text-muted-foreground">
-            {summary?.jobsCompleted ?? 0} jobs completed • {summary?.hoursWorked ?? 0} hrs worked
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="text-xs">Material & Travel Expenses</CardDescription>
-            <CardTitle className="text-2xl font-bold text-destructive">
-              {summaryLoading ? "..." : formatMoney(totalExp)}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0 text-xs text-muted-foreground">
-            {expenses.length} expense entries recorded
-          </CardContent>
-        </Card>
+      <div role="group" aria-label="Period" className="mb-4 grid grid-cols-4 rounded-full bg-secondary p-1 sm:max-w-md">
+        {PERIODS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            aria-pressed={periodId === item.id}
+            onClick={() => setPeriodId(item.id)}
+            className={cn("relative min-h-[48px] rounded-full font-bold", periodId === item.id ? "text-primary-foreground" : "text-foreground")}
+          >
+            {periodId === item.id && <motion.span layoutId="period" transition={spring} className="absolute inset-0 rounded-full bg-primary" />}
+            <span className="relative">{item.label}</span>
+          </button>
+        ))}
       </div>
 
-      {/* Two columns: Recent Completed Jobs & Logged Expenses */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Completed Jobs Column */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Briefcase className="h-4 w-4 text-primary" /> Completed Jobs Inflow
-            </CardTitle>
-            <CardDescription className="text-xs">Direct customer payouts credited</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {earningsJobs.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-6 text-center">
-                No completed jobs recorded yet.
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+        <div className="min-w-0 space-y-6">
+          {summary.error ? (
+            <Problem title="Could not load earnings" detail={errorMessage(summary.error, "Check your network.")} onRetry={() => summary.refetch()} />
+          ) : !data ? (
+            <Skeleton className="h-52 rounded-3xl" />
+          ) : (
+            <section aria-label="Totals" className={cn("rounded-3xl bg-enamel p-5 text-white transition-opacity sm:p-7", summary.isPlaceholderData && "opacity-60")}>
+              <p className="text-lg font-semibold">You keep</p>
+              <p className="font-display text-6xl tabular-nums text-marigold sm:text-7xl">
+                <CountUp value={data.netEarnings} format={money} />
               </p>
-            ) : (
-              earningsJobs.slice(0, 8).map((tx) => (
-                <div
-                  key={tx.id}
-                  className="flex items-center justify-between p-3 rounded-lg border bg-muted/20"
-                >
-                  <div>
-                    <h4 className="font-semibold text-xs text-foreground">{tx.jobTitle}</h4>
-                    <p className="text-[11px] text-muted-foreground">
-                      {tx.durationHours.toFixed(1)} hrs on site
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-bold text-sm text-emerald-600">
-                      +{formatMoney(tx.amount)}
-                    </span>
-                    <span className="block text-[10px] text-muted-foreground">
-                      {new Date(tx.completedAt).toLocaleDateString()}
-                    </span>
-                  </div>
+              <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-white/20 pt-4">
+                <div>
+                  <dt className="text-white/80">Earned</dt>
+                  <dd className="text-2xl font-bold tabular-nums">{money(data.grossRevenue)}</dd>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Expenses Ledger Column */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Receipt className="h-4 w-4 text-destructive" /> Out-of-Pocket Expenses
-              </CardTitle>
-              <CardDescription className="text-xs">Deducted from gross calculations</CardDescription>
-            </div>
-            <Button size="sm" variant="outline" onClick={() => setExpenseModalOpen(true)}>
-              + Add
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {expensesLoading ? (
-              <div className="space-y-2">
-                {[1, 2].map((i) => (
-                  <div key={i} className="h-14 rounded-lg bg-muted/40 animate-pulse" />
-                ))}
-              </div>
-            ) : expenses.length === 0 ? (
-              <p className="text-xs text-muted-foreground py-6 text-center">
-                No expenses logged yet. Tap &ldquo;Add&rdquo; to record tool or material purchases.
-              </p>
-            ) : (
-              expenses.map((exp) => (
-                <div
-                  key={exp.id}
-                  className="flex items-center justify-between p-3 rounded-lg border bg-muted/20"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-xs text-foreground">{exp.note || exp.category}</span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted font-medium text-muted-foreground uppercase">
-                        {exp.category}
-                      </span>
-                    </div>
-                    {exp.jobTitle && (
-                      <p className="text-[11px] text-muted-foreground">For: {exp.jobTitle}</p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="font-bold text-sm text-destructive">
-                      -{formatMoney(exp.amount)}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                      disabled={deleteExpenseMutation.isPending}
-                      onClick={() => deleteExpenseMutation.mutate(exp.id)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                <div>
+                  <dt className="text-white/80">Spent</dt>
+                  <dd className="text-2xl font-bold tabular-nums">{money(data.expenses)}</dd>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Log Expense Dialog */}
-      <Dialog open={expenseModalOpen} onOpenChange={setExpenseModalOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Record Work Expense</DialogTitle>
-            <DialogDescription>
-              Log tool purchases, spare parts, travel or material costs for accurate net calculations.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Amount (₹) *</label>
-              <Input
-                type="number"
-                placeholder="e.g. 450"
-                value={expenseForm.amount}
-                onChange={(e) => setExpenseForm((p) => ({ ...p, amount: e.target.value }))}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Expense Category *</label>
-              <Select
-                value={expenseForm.category}
-                onChange={(e) =>
-                  setExpenseForm((p) => ({
-                    ...p,
-                    category: e.target.value as ExpenseCategory,
-                  }))
-                }
-              >
-                <option value="MATERIAL">Materials & Spare Parts</option>
-                <option value="TOOL">Tools & Equipment</option>
-                <option value="FUEL">Travel / Petrol</option>
-                <option value="PARKING">Parking / Tolls</option>
-                <option value="PLATFORM_FEE">Platform Fee</option>
-                <option value="OTHER">Other Expense</option>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">Expense Note / Item Name *</label>
-              <Input
-                placeholder="e.g. 2x Brass valve 1/2 inch"
-                value={expenseForm.note}
-                onChange={(e) => setExpenseForm((p) => ({ ...p, note: e.target.value }))}
-              />
-            </div>
-          </div>
-
-          <DialogFooter className="flex gap-2">
-            <Button variant="outline" onClick={() => setExpenseModalOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              disabled={!expenseForm.amount || !expenseForm.note || createExpenseMutation.isPending}
-              onClick={() => createExpenseMutation.mutate()}
-            >
-              {createExpenseMutation.isPending ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving...
-                </>
-              ) : (
-                "Save Expense"
+              </dl>
+              {records.data && (
+                <p className="mt-3 text-white/80">
+                  From {paidJobs.length} {paidJobs.length === 1 ? "job" : "jobs"}
+                </p>
               )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </section>
+          )}
+
+          {records.error ? (
+            <Problem title="Could not load your history" detail={errorMessage(records.error, "Check your network.")} onRetry={() => records.refetch()} />
+          ) : !records.data ? (
+            <Skeleton className="h-80 rounded-2xl" />
+          ) : (
+            <EarningsChart
+              title={chartDays === null ? "By month" : `Last ${chartDays} days`}
+              buckets={
+                chartDays === null
+                  ? monthlyBuckets(records.data.revenue, records.data.expenses)
+                  : dailyBuckets(chartDays, records.data.revenue, records.data.expenses)
+              }
+            />
+          )}
+        </div>
+
+        <div className="min-w-0 space-y-6">
+          <WeeklyGoal />
+          {!records.data ? (
+            !records.error && <Skeleton className="h-48 rounded-2xl" />
+          ) : (
+            <>
+              <JobEarnings jobs={paidJobs} />
+              <ExpenseList expenses={records.data.expenses.filter((e) => inPeriod(e.createdAt))} onAdd={() => setAdding(true)} />
+            </>
+          )}
+        </div>
+      </div>
+
+      <ExpenseSheet open={adding} onOpenChange={setAdding} jobId={jobId} />
     </div>
+  );
+}
+
+export default function WorkerEarningsPage() {
+  return (
+    <Suspense fallback={<Skeleton className="mx-auto h-64 max-w-5xl rounded-3xl" />}>
+      <Earnings />
+    </Suspense>
   );
 }

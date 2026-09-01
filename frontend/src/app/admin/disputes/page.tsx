@@ -1,139 +1,72 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, AlertCircle } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { formatMoney } from "@/lib/money/format-money";
+import { useState } from "react";
 import { adminApi } from "@/features/admin/api";
+import { formatDate, sentence, shortId, countLabel } from "@/features/admin/format";
+import { useAdminList } from "@/features/admin/use-admin-list";
+import { usePeople } from "@/features/admin/use-lookups";
+import { AdminHeader } from "@/features/admin/components/admin-header";
+import { Chips, Toolbar } from "@/features/admin/components/toolbar";
+import { DataTable } from "@/features/admin/components/data-table";
+import { ListState } from "@/features/admin/components/list-state";
+import { StateBadge } from "@/features/admin/components/account-badge";
+import { DisputeSheet } from "@/features/admin/components/dispute-sheet";
+import type { AdminDispute } from "@/features/admin/types";
 
-import type { ResolveDisputePayload } from "@/features/admin/types";
+const STATUSES = [
+  { value: "OPEN", label: "Open" },
+  { value: "RESOLVED", label: "Upheld" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: "", label: "All" },
+];
+const LABEL: Record<string, string> = { RESOLVED: "Upheld" };
 
 export default function AdminDisputesPage() {
-  const queryClient = useQueryClient();
-
-  const { data: disputes = [], isLoading, error } = useQuery({
-    queryKey: ["admin", "disputes"],
-    queryFn: () => adminApi.getDisputes(),
-  });
-
-  const resolveMutation = useMutation({
-    mutationFn: ({
-      id,
-      payload,
-    }: {
-      id: string;
-      payload: ResolveDisputePayload;
-    }) => adminApi.resolveDispute(id, payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin", "disputes"] });
-    },
-  });
+  const [status, setStatus] = useState("OPEN");
+  const [selected, setSelected] = useState<AdminDispute | null>(null);
+  const { nameOf } = usePeople();
+  const query = useAdminList(["disputes", status], (cursor) => adminApi.getDisputes({ status: status || undefined, cursor }));
+  const { rows } = query;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-          <AlertTriangle className="h-6 w-6 text-destructive" /> Dispute Resolution Console
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Mediate customer complaints, incomplete services and payment settlement disputes
-        </p>
-      </div>
+    <div>
+      <AdminHeader title="Disputes" note="Open a dispute to read both sides, see the job and decide." />
 
-      {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2].map((i) => (
-            <div key={i} className="h-40 rounded-xl bg-muted/40 animate-pulse border" />
-          ))}
-        </div>
-      ) : error ? (
-        <div className="p-8 text-center text-destructive text-sm flex items-center justify-center gap-2">
-          <AlertCircle className="h-4 w-4" /> Failed to load disputes.
-        </div>
-      ) : disputes.length === 0 ? (
-        <div className="py-16 text-center border border-dashed rounded-xl text-muted-foreground space-y-2">
-          <CheckCircle2 className="h-10 w-10 mx-auto text-emerald-500" />
-          <h3 className="font-semibold text-foreground">Zero Active Disputes</h3>
-          <p className="text-xs">There are no unresolved escalations on the platform.</p>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {disputes.map((d) => (
-            <Card key={d.id} className="border-destructive/30">
-              <CardHeader className="pb-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <Badge variant="outline" className="text-[10px] uppercase font-bold text-destructive border-destructive/30 mb-1">
-                      Dispute #{d.id.slice(-6)}
-                    </Badge>
-                    <CardTitle className="text-base font-bold">{d.jobTitle}</CardTitle>
-                  </div>
-                  <Badge variant={d.status === "OPEN" ? "destructive" : "secondary"}>
-                    {d.status}
-                  </Badge>
-                </div>
-                <CardDescription className="text-xs">
-                  Initiated by {d.initiatorRole} ({d.initiatorName}) vs {d.respondentName}
-                </CardDescription>
-              </CardHeader>
+      <Toolbar count={query.isLoading ? "Loading" : countLabel(rows.length, query.hasNextPage, "dispute")}>
+        <Chips label="Status" options={STATUSES} value={status} onChange={setStatus} />
+      </Toolbar>
 
-              <CardContent className="space-y-3 text-xs">
-                <div className="p-3 rounded-lg bg-muted/40 space-y-1">
-                  <span className="font-semibold text-foreground block">Complaint Reason:</span>
-                  <p className="text-muted-foreground">{d.reason}</p>
-                </div>
+      <ListState
+        query={query}
+        count={rows.length}
+        empty={
+          status === "OPEN"
+            ? { title: "No open disputes", note: "When a customer or worker raises one, it lands here." }
+            : { title: "Nothing here", note: "No disputes have this status." }
+        }
+      >
+        <DataTable
+          label="Disputes"
+          rows={rows}
+          rowKey={(d) => d.id}
+          onOpen={setSelected}
+          columns={[
+            { header: "Problem", className: "w-56", cell: (d) => <span className="font-semibold">{sentence(d.reason)}</span> },
+            { header: "Details", className: "hidden lg:table-cell", cell: (d) => d.description },
+            { header: "Raised by", className: "w-40", cell: (d) => nameOf(d.initiatorId) },
+            { header: "Job", className: "hidden w-24 tabular-nums xl:table-cell", cell: (d) => shortId(d.jobId) },
+            { header: "Raised", className: "w-32", cell: (d) => formatDate(d.createdAt) },
+            { header: "Status", className: "w-32", cell: (d) => <StateBadge value={d.status} label={LABEL[d.status]} /> },
+          ]}
+          stacked={(d) => ({
+            title: sentence(d.reason),
+            meta: `${nameOf(d.initiatorId)}, ${formatDate(d.createdAt)}`,
+            aside: <StateBadge value={d.status} label={LABEL[d.status]} />,
+          })}
+        />
+      </ListState>
 
-                <div className="flex justify-between items-center pt-1">
-                  <span className="text-muted-foreground">Disputed Amount in Escrow:</span>
-                  <span className="font-bold text-base text-foreground">{formatMoney(d.amount)}</span>
-                </div>
-              </CardContent>
-
-              {d.status === "OPEN" && (
-                <CardFooter className="flex justify-end gap-2 border-t pt-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={resolveMutation.isPending}
-                    onClick={() =>
-                      resolveMutation.mutate({
-                        id: d.id,
-                        payload: {
-                          status: "RESOLVED",
-                          summary: "Dispute resolved with full refund issued to customer",
-                          refundPaise: Math.round(d.amount * 100),
-                          actionTaken: "REFUND_CUSTOMER",
-                        },
-                      })
-                    }
-                  >
-                    Refund Customer
-                  </Button>
-                  <Button
-                    size="sm"
-                    disabled={resolveMutation.isPending}
-                    onClick={() =>
-                      resolveMutation.mutate({
-                        id: d.id,
-                        payload: {
-                          status: "RESOLVED",
-                          summary: "Dispute resolved with payment release to worker",
-                          refundPaise: 0,
-                          actionTaken: "RELEASE_TO_WORKER",
-                        },
-                      })
-                    }
-                  >
-                    Release to Worker
-                  </Button>
-                </CardFooter>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
+      <DisputeSheet dispute={selected} onClose={() => setSelected(null)} />
     </div>
   );
 }

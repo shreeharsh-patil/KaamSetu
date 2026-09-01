@@ -13,8 +13,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           id={id}
           className={cn(
-            "flex min-h-[80px] w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 shadow-2xs transition-colors",
-            error && "border-destructive focus-visible:ring-destructive",
+            "flex min-h-[112px] w-full rounded-lg border-2 border-input bg-card px-4 py-3 text-base ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 transition-colors",
+            error && "border-destructive focus-visible:border-destructive",
             className
           )}
           ref={ref}
@@ -23,12 +23,12 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           {...props}
         />
         {error && (
-          <p id={`${id}-error`} className="text-xs font-medium text-destructive">
+          <p id={`${id}-error`} className="text-sm font-medium text-destructive">
             {error}
           </p>
         )}
         {!error && helperText && (
-          <p id={`${id}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${id}-helper`} className="text-sm text-muted-foreground">
             {helperText}
           </p>
         )}

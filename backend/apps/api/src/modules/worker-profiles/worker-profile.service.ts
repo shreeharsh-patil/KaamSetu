@@ -147,6 +147,18 @@ export class WorkerProfileService {
     return this.populateSkillNames(updated);
   }
 
+  async updateWeeklyGoal(
+    userId: string,
+    weeklyGoalPaise: number | null
+  ): Promise<IWorkerProfileEntity> {
+    await this.getOrCreateMyProfile(userId);
+    const updated = await this.workerRepo.updateByUserId(userId, { weeklyGoalPaise });
+    if (!updated) {
+      throw new NotFoundError('Worker profile not found');
+    }
+    return this.populateSkillNames(updated);
+  }
+
   async addSkill(
     userId: string,
     input: {
@@ -198,10 +210,14 @@ export class WorkerProfileService {
     }
 
     const populated = await this.populateSkillNames(profile);
+    const category = populated.primaryCategoryId
+      ? await this.categoryRepo.findById(populated.primaryCategoryId)
+      : null;
 
     // Sanitized public profile: no internal/private user details
     return {
       id: populated.id,
+      category: category ? { id: category.id, name: category.name, slug: category.slug } : null,
       displayName: populated.displayName,
       bio: populated.bio ?? null,
       skills: populated.skills.map((s) => ({

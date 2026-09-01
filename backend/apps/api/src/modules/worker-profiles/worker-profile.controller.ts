@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { workerProfileService } from './worker-profile.service.js';
+import { workerDirectoryService } from './worker-directory.service.js';
 import {
   patchWorkerMeSchema,
   updateWorkerLocationSchema,
@@ -7,6 +8,8 @@ import {
   updateWorkerServiceRadiusSchema,
   addWorkerSkillSchema,
   enrollWorkerSchema,
+  updateWorkerGoalSchema,
+  listDirectoryWorkersQuerySchema,
 } from '@kaamsetu/validation';
 import { UnauthorizedError, BadRequestError } from '../../errors/index.js';
 
@@ -84,6 +87,27 @@ export async function updateWorkerServiceRadius(req: Request, res: Response): Pr
     success: true,
     data: updated,
   });
+}
+
+export async function updateWorkerGoal(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new UnauthorizedError('Authentication required');
+  }
+
+  const { weeklyGoalPaise } = updateWorkerGoalSchema.parse(req.body);
+  const updated = await workerProfileService.updateWeeklyGoal(req.user.id, weeklyGoalPaise);
+
+  res.status(200).json({
+    success: true,
+    data: updated,
+  });
+}
+
+/** GET /api/v1/workers: public directory. */
+export async function listDirectoryWorkers(req: Request, res: Response): Promise<void> {
+  const query = listDirectoryWorkersQuerySchema.parse(req.query);
+  const result = await workerDirectoryService.search(query);
+  res.status(200).json({ success: true, data: result });
 }
 
 export async function addWorkerSkill(req: Request, res: Response): Promise<void> {

@@ -5,6 +5,9 @@ import {
   addCustomerAddress,
   updateCustomerAddress,
   deleteCustomerAddress,
+  listSavedWorkers,
+  saveWorker,
+  unsaveWorker,
 } from './customer-profile.controller.js';
 import { authenticate, requireRole } from '../../middlewares/auth.middleware.js';
 import { asyncHandler } from '../../utils/async-handler.js';
@@ -32,4 +35,23 @@ customerRoutes.delete(
   authenticate(),
   requireRole(UserRole.CUSTOMER),
   asyncHandler(deleteCustomerAddress)
+);
+
+customerRoutes.get(
+  '/me/saved-workers',
+  authenticate(),
+  requireRole(UserRole.CUSTOMER),
+  asyncHandler(listSavedWorkers)
+);
+customerRoutes.put(
+  '/me/saved-workers/:workerId',
+  authenticate(),
+  requireRole(UserRole.CUSTOMER),
+  asyncHandler(saveWorker)
+);
+customerRoutes.delete(
+  '/me/saved-workers/:workerId',
+  authenticate(),
+  requireRole(UserRole.CUSTOMER),
+  asyncHandler(unsaveWorker)
 );

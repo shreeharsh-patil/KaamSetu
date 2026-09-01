@@ -10,6 +10,7 @@ import {
   type MatchingConfig,
   type MatchingOutcome,
   type JobMatchingStatusDto,
+  NotificationType,
 } from '@kaamsetu/types';
 import { WorkerProfileModel, mapWorkerDocumentToEntity } from '../worker-profiles/worker-profile.model.js';
 import { UserModel } from '../users/user.model.js';
@@ -23,6 +24,7 @@ import { matchingQueue } from './queue/matching.queue.js';
 import { NotFoundError, BadRequestError } from '../../errors/index.js';
 import { RealtimeGateway, realtimeGateway } from '../../realtime/index.js';
 import { logger } from '../../config/index.js';
+import { notifyAboutJob } from '../notifications/job-notifications.js';
 
 export interface RankedWorkerCandidate {
   worker: IWorkerProfileEntity;
@@ -53,7 +55,8 @@ export class MatchingService {
    */
   async findRankedCandidates(
     jobId: string,
-    customConfig?: Partial<MatchingConfig>
+    customConfig?: Partial<MatchingConfig>,
+    onlyWorkerUserId?: string
   ): Promise<RankedWorkerCandidate[]> {
     if (!Types.ObjectId.isValid(jobId)) {
       throw new BadRequestError('Invalid job ID format');
@@ -81,7 +84,10 @@ export class MatchingService {
     const candidateQuery: Record<string, unknown> = {
       deletedAt: null,
       availabilityStatus: WorkerAvailability.AVAILABLE,
-      userId: { $nin: excludedUserObjectIds },
+      userId: {
+        $nin: excludedUserObjectIds,
+        ...(onlyWorkerUserId ? { $eq: new Types.ObjectId(onlyWorkerUserId) } : {}),
+      },
       serviceLocation: {
         $nearSphere: {
           $geometry: {
@@ -185,6 +191,25 @@ export class MatchingService {
     );
 
     return eligibleCandidates;
+  }
+
+  /**
+   * The customer's chosen worker, if the normal matching rules allow them.
+   * Matching only filters on required skills, so a job that names none also
+   * needs the worker's trade to match before they can jump the queue.
+   */
+  private async findPreferredCandidate(
+    job: IJobEntity,
+    cfg: MatchingConfig
+  ): Promise<RankedWorkerCandidate | null> {
+    if (!job.preferredWorkerId || !Types.ObjectId.isValid(job.preferredWorkerId)) return null;
+
+    const [candidate] = await this.findRankedCandidates(job.id, cfg, job.preferredWorkerId);
+    if (!candidate) return null;
+
+    const rightTrade =
+      job.requiredSkills.length > 0 || candidate.worker.primaryCategoryId === job.categoryId;
+    return rightTrade ? candidate : null;
   }
 
   /**
@@ -408,7 +433,14 @@ export class MatchingService {
     }
 
     // ================= DISPATCH WAVE =================
-    const wave = candidates.slice(0, cfg.waveSize);
+    // First wave only (nobody has been offered this job yet): an eligible
+    // preferred worker gets it alone. Once they reject or expire they are
+    // excluded like any previous recipient and normal waves follow.
+    const preferred =
+      job.preferredWorkerId && existingWorkerIds.length === 0
+        ? await this.findPreferredCandidate(job, cfg)
+        : null;
+    const wave = preferred ? [preferred] : candidates.slice(0, cfg.waveSize);
     const expirySeconds = cfg.offerExpirySeconds ?? (cfg.offerExpiryMinutes * 60);
     let expiresAt = new Date(Date.now() + expirySeconds * 1000);
     if (job.matchingExpiresAt && expiresAt > new Date(job.matchingExpiresAt)) {
@@ -468,6 +500,13 @@ export class MatchingService {
         matchScore: offer.matchScore,
         expiresAt: offer.expiresAt.toISOString(),
       });
+      notifyAboutJob(
+        offer.workerId,
+        NotificationType.JOB_OFFER,
+        'New job offer',
+        `"${job.title}" in ${job.address.city}. Answer before the time runs out.`,
+        { jobId: offer.jobId, offerId: offer.id }
+      );
 
       // Schedule delayed BullMQ offer expiration
       await matchingQueue.enqueueExpireJobOffer(
@@ -577,6 +616,13 @@ export class MatchingService {
     });
 
     this.emitStatusChanged(jobId, job.customerId, previousStatus, JobStatus.EXPIRED);
+    notifyAboutJob(
+      job.customerId,
+      NotificationType.JOB_STATUS,
+      'Nobody was free this time',
+      `No one took "${job.title}". You can ask again from the job page.`,
+      { jobId }
+    );
     logger.info({ jobId, previousStatus, reason }, 'Job matching expired');
     return updated;
   }

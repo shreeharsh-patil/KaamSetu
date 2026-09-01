@@ -1,20 +1,34 @@
 import type { Metadata, Viewport } from "next";
-import { Inter_Tight } from "next/font/google";
+import {
+  Anek_Latin,
+  Anek_Devanagari,
+  Anek_Gujarati,
+  Anek_Tamil,
+  Anek_Telugu,
+  Anek_Bangla,
+} from "next/font/google";
 import "@/styles/globals.css";
+import { env } from "@/config/env";
 import { siteConfig } from "@/config/site";
+import { ZoomLock } from "@/components/layout/zoom-lock";
 import { RootProviders } from "@/providers/root-providers";
 import { AppHeader } from "@/components/layout/app-header";
 import { OfflineBanner } from "@/components/feedback/offline-banner";
 import { VoiceAssistantFAB } from "@/components/voice/voice-assistant-fab";
 import { ConditionalFooter } from "@/components/layout/conditional-footer";
 
-const interTight = Inter_Tight({
-  subsets: ["latin"],
-  variable: "--font-inter-tight",
-  display: "swap",
-});
+// One family for every script the app speaks. Only Latin is preloaded; the rest
+// are fetched by the browser when a page actually contains that script.
+const anek = Anek_Latin({ subsets: ["latin"], axes: ["wdth"], variable: "--font-anek", display: "swap" });
+const anekDeva = Anek_Devanagari({ subsets: ["devanagari"], variable: "--font-anek-deva", preload: false });
+const anekGujr = Anek_Gujarati({ subsets: ["gujarati"], variable: "--font-anek-gujr", preload: false });
+const anekTaml = Anek_Tamil({ subsets: ["tamil"], variable: "--font-anek-taml", preload: false });
+const anekTelu = Anek_Telugu({ subsets: ["telugu"], variable: "--font-anek-telu", preload: false });
+const anekBeng = Anek_Bangla({ subsets: ["bengali"], variable: "--font-anek-beng", preload: false });
+const fontVariables = [anek, anekDeva, anekGujr, anekTaml, anekTelu, anekBeng].map((f) => f.variable).join(" ");
 
 export const metadata: Metadata = {
+  metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
   title: {
     default: siteConfig.title,
     template: `%s | ${siteConfig.name}`,
@@ -23,8 +37,8 @@ export const metadata: Metadata = {
   applicationName: siteConfig.name,
   manifest: "/site.webmanifest",
   icons: {
-    icon: "/icon.png",
-    apple: "/brand-logo.png",
+    icon: [{ url: "/favicon.ico", sizes: "32x32" }, { url: "/icon.svg", type: "image/svg+xml" }],
+    apple: "/apple-icon.png",
   },
   openGraph: {
     type: "website",
@@ -38,8 +52,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f172a" },
+    { media: "(prefers-color-scheme: light)", color: "#F3F6F4" },
+    { media: "(prefers-color-scheme: dark)", color: "#091B16" },
   ],
   width: "device-width",
   initialScale: 1,
@@ -55,10 +69,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning className={interTight.variable}>
-      <body
-        className={`${interTight.className} font-sans antialiased min-h-screen flex flex-col bg-background text-foreground selection:bg-blue-500/20`}
-      >
+    <html lang="en" suppressHydrationWarning className={fontVariables}>
+      <body>
         {/* Accessible Skip Link */}
         <a
           href="#main-content"
@@ -67,6 +79,7 @@ export default function RootLayout({
           Skip to main content
         </a>
 
+        <ZoomLock />
         <RootProviders>
           {/*
             AppHeader hides itself on authenticated dashboard routes.

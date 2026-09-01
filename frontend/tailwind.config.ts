@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
 const config: Config = {
   darkMode: ["class"],
@@ -21,6 +22,13 @@ const config: Config = {
         xs: "375px",
       },
       colors: {
+        // Fixed paint colours: these do not flip with the theme.
+        enamel: { DEFAULT: "#0B5240", deep: "#073B2E", bright: "#12745A" },
+        marigold: { DEFAULT: "#FFB619", deep: "#F09C00", pale: "#FFE3A3" },
+        rani: { DEFAULT: "#D9265F", pale: "#FBDCE6" },
+        sky: { DEFAULT: "#CFE6EE", deep: "#9CCBDB" },
+        ink: "#0C241D",
+        limewash: "#F3F6F4",
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
@@ -69,9 +77,12 @@ const config: Config = {
         },
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        "3xl": "28px",
+        "2xl": "20px",
+        xl: "14px",
+        lg: "12px",
+        md: "10px",
+        sm: "8px",
       },
       minHeight: {
         touch: "44px",
@@ -80,12 +91,17 @@ const config: Config = {
         touch: "44px",
       },
       fontFamily: {
-        sans: ["var(--font-inter-tight)", "var(--font-sans)", "system-ui", "-apple-system", "sans-serif"],
-        display: ["var(--font-inter-tight)", "var(--font-display)", "var(--font-sans)", "system-ui", "sans-serif"],
+        sans: ["var(--font-anek)", "var(--font-anek-deva)", "var(--font-anek-gujr)", "var(--font-anek-taml)", "var(--font-anek-telu)", "var(--font-anek-beng)", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        float: "0 24px 60px -20px rgb(7 59 46 / 0.35), 0 4px 12px -4px rgb(7 59 46 / 0.18)",
+      },
+      transitionTimingFunction: {
+        settle: "cubic-bezier(0.2, 0.9, 0.25, 1)",
       },
     },
   },
-  plugins: [],
+  plugins: [animate],
 };
 
 export default config;

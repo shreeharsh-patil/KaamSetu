@@ -3,35 +3,22 @@
 import { useState, useRef, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, RefreshCw, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { safeRedirect } from "@/features/auth/safe-redirect";
 import { useAuth } from "@/features/auth/use-auth";
 import { ApiError } from "@/lib/api/errors";
-import { AuthCard } from "@/features/auth/components/auth-card";
+import { AuthCard, AuthSkeleton } from "@/features/auth/components/auth-card";
 import { OtpInputField } from "@/features/auth/components/otp-input-field";
 import { formatPhoneDisplay } from "@/features/auth/components/phone-input-field";
+import { FormError } from "@/features/auth/components/form-error";
 
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 30;
 
-function VerifyOtpSkeleton() {
-  return (
-    <div className="w-full max-w-[440px] mx-auto bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 space-y-6">
-      <div className="space-y-2">
-        <div className="h-7 w-44 bg-slate-200 dark:bg-slate-800 rounded-lg animate-pulse" />
-        <div className="h-4 w-60 bg-slate-100 dark:bg-slate-800/60 rounded-md animate-pulse" />
-      </div>
-      <div className="h-14 w-full bg-slate-100 dark:bg-slate-800/40 rounded-xl animate-pulse" />
-      <div className="h-11 w-full bg-slate-200 dark:bg-slate-800 rounded-xl animate-pulse" />
-    </div>
-  );
-}
-
 function VerifyOtpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirect = searchParams.get("redirect") || "";
+  const redirect = safeRedirect(searchParams.get("redirect"));
 
   const { pendingPhone, setPendingPhone, verifyOtp, requestOtp, user } = useAuth();
   const [mounted, setMounted] = useState(false);
@@ -153,7 +140,7 @@ function VerifyOtpContent() {
   };
 
   if (!mounted || !effectivePhone) {
-    return <VerifyOtpSkeleton />;
+    return <AuthSkeleton />;
   }
 
   const isComplete = otpDigits.every((d) => d.length === 1);
@@ -163,35 +150,24 @@ function VerifyOtpContent() {
 
   return (
     <AuthCard
-      title="Verify your number"
-      subtitle="Enter the 6-digit verification code sent to"
+      title="Enter the code"
       backHref="/login"
+      subtitle={
+        <p>
+          Sent by SMS to <span className="whitespace-nowrap font-bold tabular-nums text-foreground">{formattedPhone}</span>.{" "}
+          <Link href="/login" className="font-semibold underline decoration-accent decoration-2 underline-offset-4">
+            Change number
+          </Link>
+        </p>
+      }
     >
-      {/* Phone number display with quick change link */}
-      <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800">
-        <span className="text-sm font-semibold text-slate-900 dark:text-white font-mono tracking-wide">
-          {formattedPhone}
-        </span>
-        <Link
-          href="/login"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-        >
-          <Pencil className="h-3 w-3" />
-          <span>Change</span>
-        </Link>
-      </div>
-
-      {/* Error container with reserved space */}
-      <div className="min-h-[20px]">
-        {error && (
-          <Alert variant="destructive" className="py-2.5 px-3.5 text-xs rounded-xl border-destructive/30">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </div>
-
-      {/* 6-box OTP Input */}
-      <div className="space-y-4 pt-1">
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (isComplete) submitOtp(otpDigits.join(""));
+        }}
+      >
         <OtpInputField
           value={otpDigits}
           onChange={(digits) => {
@@ -202,56 +178,32 @@ function VerifyOtpContent() {
           disabled={isLoading}
           error={Boolean(error)}
         />
-
-        <Button
-          type="button"
-          onClick={() => submitOtp(otpDigits.join(""))}
-          className="w-full h-12 text-sm font-semibold rounded-xl"
-          disabled={!isComplete || isLoading}
-          isLoading={isLoading}
-          rightIcon={!isLoading ? <ArrowRight className="h-4 w-4" /> : undefined}
-        >
-          {isLoading ? "Verifying code..." : "Verify & Continue"}
+        <FormError message={error} />
+        <Button type="submit" size="lg" className="w-full" disabled={!isComplete} isLoading={isLoading}>
+          {isLoading ? "Checking code" : "Confirm code"}
         </Button>
-      </div>
+      </form>
 
-      {/* Resend OTP Section */}
-      <div className="pt-2 text-center">
+      <div className="flex min-h-touch items-center">
         {countdown > 0 ? (
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Didn&apos;t receive the code? Resend in{" "}
-            <span className="font-semibold text-slate-700 dark:text-slate-200 font-mono">
-              {countdown}s
-            </span>
+          <p className="text-muted-foreground">
+            You can ask for a new code in <span className="font-bold tabular-nums text-foreground">{countdown} s</span>
           </p>
         ) : (
-          <button
-            type="button"
-            onClick={handleResend}
-            disabled={isResending}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline disabled:opacity-50"
-          >
-            <RefreshCw className={isResending ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-            <span>Resend OTP</span>
-          </button>
+          <Button type="button" variant="outline" onClick={handleResend} isLoading={isResending}>
+            Send a new code
+          </Button>
         )}
       </div>
 
-      {/* Subtle dev-only note (completely hidden in production) */}
-      {process.env.NODE_ENV !== "production" && (
-        <div className="pt-2 text-center">
-          <span className="text-[11px] text-amber-600/80 dark:text-amber-400/80 font-mono">
-            Dev OTP: 123456
-          </span>
-        </div>
-      )}
+      {process.env.NODE_ENV !== "production" && <p className="text-sm text-muted-foreground">Dev OTP: 123456</p>}
     </AuthCard>
   );
 }
 
 export default function VerifyOtpPage() {
   return (
-    <Suspense fallback={<VerifyOtpSkeleton />}>
+    <Suspense fallback={<AuthSkeleton />}>
       <VerifyOtpContent />
     </Suspense>
   );

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { reviewService } from './review.service.js';
+import { toWorkerUserId } from '../worker-profiles/resolve-worker-user-id.js';
 import {
   createReviewSchema,
   listReviewsQuerySchema,
@@ -52,11 +53,17 @@ export async function getWorkerReviews(req: Request, res: Response): Promise<voi
     throw new BadRequestError('Worker ID parameter is required');
   }
 
+  const revieweeId = await toWorkerUserId(workerId);
   const validatedQuery = listReviewsQuerySchema.parse({
     ...req.query,
-    revieweeId: workerId,
+    revieweeId,
   });
   const result = await reviewService.listReviews(validatedQuery);
+
+  // Asked by profile id: do not hand the account id back on this public route.
+  if (revieweeId !== workerId) {
+    result.items = result.items.map((review) => ({ ...review, revieweeId: workerId }));
+  }
 
   res.status(200).json({
     success: true,

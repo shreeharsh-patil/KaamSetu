@@ -1,52 +1,76 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import { ArrowRight, CheckCircle2, Mic, Sparkles, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { VoiceRecorder } from "@/components/voice/voice-recorder";
-import { writeJobDraft } from "@/features/customer/draft-storage";
-import { processVoiceBooking } from "@/features/voice-booking/classification";
-import type { ResolvedVoiceBooking } from "@/features/voice-booking/types";
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Mic, X } from "@/components/icons";
+import { useAuth } from "@/features/auth/use-auth";
+import { VoiceBookingFlow } from "@/features/voice-booking/components/voice-booking-flow";
+import { cn } from "@/lib/utils";
+
+// Only where someone might be about to book, and where nothing else needs the corner.
+const ROUTES = ["/services", "/customer", "/customer/jobs"];
+
+/** True while the button would be in the way: scrolling down, or at the end of the page. */
+function useOutOfTheWay(pathname: string) {
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    let last = window.scrollY;
+    setHidden(false);
+    const onScroll = () => {
+      const y = window.scrollY;
+      const nearEnd = y > 0 && window.innerHeight + y >= document.documentElement.scrollHeight - 160;
+      if (nearEnd) setHidden(true);
+      else if (Math.abs(y - last) > 6) setHidden(y > last && y > 120);
+      last = y;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [pathname]);
+
+  return hidden;
+}
 
 export function VoiceAssistantFAB() {
-  const router = useRouter();
   const pathname = usePathname();
+  const { user } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
-  const [state, setState] = useState<"IDLE" | "UNDERSTANDING" | "READY" | "LOW_CONFIDENCE" | "ERROR">("IDLE");
-  const [result, setResult] = useState<ResolvedVoiceBooking | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const hidden = useOutOfTheWay(pathname);
 
-  const isAuthRoute = ["/login", "/signup", "/verify-otp", "/complete-profile"].some(
-    (root) => pathname === root || pathname.startsWith(`${root}/`)
+  const allowed = ROUTES.includes(pathname) || pathname.startsWith("/services/");
+  if (!allowed || (user && user.role !== "CUSTOMER")) return null;
+
+  return (
+    <Dialog.Root open={isOpen} onOpenChange={setIsOpen}>
+      <Dialog.Trigger
+        aria-label="Book by voice"
+        className={cn(
+          "fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 hidden h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-float transition-[transform,opacity] duration-200 md:bottom-6 md:right-6 md:flex",
+          hidden && "pointer-events-none translate-y-4 opacity-0 focus-visible:pointer-events-auto focus-visible:translate-y-0 focus-visible:opacity-100"
+        )}
+      >
+        <Mic className="h-5 w-5" />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/70 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto overscroll-contain rounded-t-[28px] bg-card pb-[env(safe-area-inset-bottom)] text-card-foreground shadow-float data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:w-[30rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[28px]">
+          <div className="flex items-center justify-between gap-3 px-5 pt-4 sm:px-7">
+            <Dialog.Title className="text-2xl font-bold tracking-tight">Book by voice</Dialog.Title>
+            <Dialog.Close
+              aria-label="Close"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-muted hover:bg-foreground/15"
+            >
+              <X className="h-5 w-5" />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="px-5 text-muted-foreground sm:px-7">
+            Say what is wrong, where, and how soon.
+          </Dialog.Description>
+          {/* Unmounts on close, which stops the microphone and starts fresh next time. */}
+          <VoiceBookingFlow onLeave={() => setIsOpen(false)} recorder={{ title: "", description: "" }} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
-
-  if (isAuthRoute) return null;
-
-  const understand = async (transcript: string) => {
-    setState("UNDERSTANDING"); setError(null);
-    try {
-      const { resolved } = await processVoiceBooking(transcript);
-      setResult(resolved);
-      setState(resolved.confidenceState === "READY" ? "READY" : "LOW_CONFIDENCE");
-    } catch {
-      writeJobDraft({ source: "VOICE", originalTranscript: transcript, description: transcript });
-      setError("We kept what you said, but could not identify the service. Choose a service in the booking form.");
-      setState("ERROR");
-    }
-  };
-
-  const openBooking = () => { setIsOpen(false); router.push("/customer/jobs/new?source=voice"); };
-
-  return <>
-    <button type="button" onClick={() => setIsOpen(true)} aria-label="Book by voice" className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] md:bottom-6 right-4 sm:right-6 z-50 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-gradient-to-tr from-primary to-orange-500 text-white shadow-2xl"><Mic className="h-5 w-5 sm:h-6 sm:w-6" /></button>
-    {isOpen ? <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-background/80 p-0 sm:p-4 backdrop-blur-sm"><div className="w-full max-w-lg max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl sm:rounded-3xl border bg-card shadow-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] space-y-4">
-      <div className="flex items-center justify-between"><div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" /><div><h3 className="font-bold">Prepare a booking by voice</h3><p className="text-xs text-muted-foreground">Hindi, Marathi, Hinglish, or English</p></div></div><Button size="icon" variant="ghost" onClick={() => setIsOpen(false)}><X className="h-4 w-4" /></Button></div>
-      {state === "UNDERSTANDING" ? <Card><CardContent className="p-6 text-center text-sm"><Sparkles className="mx-auto mb-2 h-6 w-6 animate-pulse text-primary" />Understanding your request…</CardContent></Card> : null}
-      {state === "IDLE" || state === "ERROR" ? <VoiceRecorder onConfirmText={(text) => void understand(text)} title="Speak your need" description="Tell us what needs fixing and when you need it." /> : null}
-      {error ? <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{error}</p> : null}
-      {result ? <Card className="border-primary/30 bg-primary/5"><CardContent className="space-y-3 p-4 text-sm"><div className="flex gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 text-primary" /><div><p className="font-bold">{state === "READY" ? "Booking prepared" : "Please confirm the service"}</p><p>{result.category?.name ?? "Service not identified"}</p><p className="text-muted-foreground">{result.classification.title ?? result.transcript}</p><p className="text-xs text-muted-foreground">{result.classification.timingIntent ?? "Choose a time"} · {result.classification.urgency ?? "FLEXIBLE"}</p></div></div><Button className="w-full" onClick={openBooking}>{state === "READY" ? "Review and find a professional" : "Choose service details"}<ArrowRight className="ml-2 h-4 w-4" /></Button></CardContent></Card> : null}
-    </div></div> : null}
-  </>;
 }

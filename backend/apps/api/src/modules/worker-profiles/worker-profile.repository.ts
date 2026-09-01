@@ -236,6 +236,7 @@ export class WorkerProfileRepository implements IWorkerProfileRepository {
       if (data.serviceArea.pincode !== undefined) updateData['serviceArea.pincode'] = data.serviceArea.pincode;
     }
     if (data.onboardingComplete !== undefined) updateData['onboardingComplete'] = data.onboardingComplete;
+    if (data.weeklyGoalPaise !== undefined) updateData['weeklyGoalPaise'] = data.weeklyGoalPaise;
     if (data.primaryCategoryId && Types.ObjectId.isValid(data.primaryCategoryId)) {
       updateData['primaryCategoryId'] = new Types.ObjectId(data.primaryCategoryId);
     }

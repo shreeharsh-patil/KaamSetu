@@ -21,13 +21,13 @@ export default function MessagesLayout({ children }: { children: ReactNode }) {
       : user?.role === "ADMIN" || user?.role === "SUPPORT"
         ? "ADMIN"
         : "CUSTOMER";
-  const bottomNavRole = user?.role === "WORKER" ? "worker" : "customer";
+  const bottomNavRole = role.toLowerCase() as "customer" | "worker" | "admin";
 
   return (
     <AuthGuard fallbackUrl="/login">
       <DashboardShell
         role={role}
-        fallbackTitle="Messages"
+
         contentClassName={isChatDetail ? "p-0 sm:px-4 sm:py-2 md:pb-2 max-w-4xl" : undefined}
       >
         {children}

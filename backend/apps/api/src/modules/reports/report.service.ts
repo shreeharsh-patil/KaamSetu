@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import {
   UserRole,
   ReportStatus,
+  ReportTargetType,
   type IReportEntity,
   type CursorPage,
 } from '@kaamsetu/types';
@@ -12,6 +13,7 @@ import type {
 } from '@kaamsetu/validation';
 import { IReportRepository, reportRepository } from './report.repository.js';
 import { auditLogRepository } from '../audit-logs/audit-log.repository.js';
+import { toWorkerUserId } from '../worker-profiles/resolve-worker-user-id.js';
 import {
   NotFoundError,
   ForbiddenError,
@@ -37,7 +39,10 @@ export class ReportService {
     return this.reportRepo.create({
       reporterId,
       targetType: input.targetType,
-      targetId: input.targetId,
+      targetId:
+        input.targetType === ReportTargetType.USER
+          ? await toWorkerUserId(input.targetId)
+          : input.targetId,
       reason: input.reason,
       description: input.description,
       evidence: input.evidence,

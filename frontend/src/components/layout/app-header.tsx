@@ -1,312 +1,171 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Sun,
-  Moon,
-  LogOut,
-  User as UserIcon,
-  ArrowUpRight,
-  Menu,
-  X,
-} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { Menu, Moon, Sun, X } from "@/components/icons";
 import { LanguageSelector } from "@/components/shared/language-selector";
-import { useTheme } from "@/providers/theme-provider";
+import { Wordmark } from "@/components/shared/brand-mark";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/use-auth";
+import { useTheme } from "@/providers/theme-provider";
 import { cn } from "@/lib/utils";
-import { useTranslation } from "@/lib/i18n/i18n-context";
-import { BrandMark } from "@/components/shared/brand-mark";
 
-/**
- * AppHeader — serves public/guest pages only.
- *
- * On authenticated dashboard routes (/customer, /worker, /admin) the
- * DashboardShell renders its own sidebar + compact topbar, so AppHeader
- * hides itself to avoid duplicate navigation.
- */
+/** Dashboards and sign-in screens bring their own chrome. */
+const OWN_CHROME = ["/customer", "/worker", "/admin", "/messages", "/notifications", "/login", "/signup", "/verify-otp", "/complete-profile"];
 
-const DASHBOARD_ROOTS = ["/customer", "/worker", "/admin", "/messages"];
-
-function useIsAuthenticatedDashboard(): boolean {
-  const pathname = usePathname();
-  return DASHBOARD_ROOTS.some(
-    (root) => pathname === root || pathname.startsWith(`${root}/`)
-  );
-}
-
-// Primary desktop guest navigation (streamlined to fit without crowding)
-const desktopNavItems = [
-  { href: "/#services", label: "Services" },
-  { href: "/#how-it-works", label: "How It Works" },
-  { href: "/#reviews", label: "Reviews" },
-  { href: "/voice-ai", label: "Voice AI" },
-];
-
-// Full guest navigation for mobile menu
-const mobileNavItems = [
-  { href: "/#services", label: "Services" },
-  { href: "/#how-it-works", label: "How It Works" },
-  { href: "/#reviews", label: "Reviews" },
-  { href: "/#guarantees", label: "Guarantees" },
-  { href: "/#insights", label: "Insights" },
-  { href: "/voice-ai", label: "Voice AI" },
+const LINKS = [
+  { href: "/services", label: "Services" },
+  { href: "/workers", label: "Workers" },
+  { href: "/prices", label: "Prices" },
+  { href: "/voice-ai", label: "Book by voice" },
 ];
 
 export function AppHeader() {
   const pathname = usePathname();
   const { resolvedTheme, setTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
-  const { t } = useTranslation();
-  const isDashboard = useIsAuthenticatedDashboard();
-
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const isHomePage = pathname === "/";
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const isHome = pathname === "/";
 
   useEffect(() => {
-    // passive: this listener never calls preventDefault; keeps mobile scrolling smooth
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+    // On the home page the bar stays clear until the colour field has gone by.
+    const onScroll = () => setScrolled(window.scrollY > (isHome ? window.innerHeight * 0.72 : 8));
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [isHome]);
+
+  useEffect(() => setOpen(false), [pathname]);
 
   useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileMenuOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
-
-  // Lock body scroll while the mobile menu is open so the page behind it
-  // doesn't scroll on touch devices (and the menu can scroll internally).
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     const { overflow } = document.body.style;
     document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKey);
     };
-  }, [mobileMenuOpen]);
+  }, [open]);
 
-  const handleSmoothScroll = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    href: string
-  ) => {
-    if (href.startsWith("/#") && isHomePage) {
-      e.preventDefault();
-      const targetId = href.replace("/#", "");
-      const element = document.getElementById(targetId);
-      if (element) {
-        const offset = 72;
-        const bodyRect = document.body.getBoundingClientRect().top;
-        const elementRect = element.getBoundingClientRect().top;
-        const offsetPosition = elementRect - bodyRect - offset;
-        window.scrollTo({ top: offsetPosition, behavior: "smooth" });
-      }
-      setMobileMenuOpen(false);
-    }
-  };
+  if (OWN_CHROME.some((root) => pathname === root || pathname.startsWith(`${root}/`))) return null;
 
-  const isAuthRoute = ["/login", "/signup", "/verify-otp", "/complete-profile"].some(
-    (root) => pathname === root || pathname.startsWith(`${root}/`)
-  );
-
-  // Hide on authenticated dashboard routes and dedicated auth routes
-  if (isDashboard || isAuthRoute) {
-    return null;
-  }
+  const onField = isHome && !scrolled && !open;
+  const dashboard = user?.role === "ADMIN" || user?.role === "SUPPORT" ? "/admin" : user?.role === "WORKER" ? "/worker" : "/customer";
+  const dark = resolvedTheme === "dark";
 
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 transition-all duration-200",
-        isScrolled || !isHomePage
-          ? "bg-background/95 backdrop-blur-md border-b border-border shadow-xs"
-          : "bg-background/85 backdrop-blur-sm border-b border-border/40"
+        "sticky top-0 z-50 transition-[background-color,color] duration-300",
+        onField ? "bg-transparent" : "bg-background text-foreground",
+        scrolled && !open && "border-b-2 border-foreground/10"
       )}
+      style={onField ? ({ color: "var(--field-fg, #0C241D)", "--logo-nut": "var(--field-nut, #D9265F)" } as CSSProperties) : undefined}
     >
-      <div className="max-w-[1440px] mx-auto px-3 xs:px-4 sm:px-6 lg:px-8">
-        <nav className="flex items-center justify-between h-16 lg:h-[68px] gap-2 xs:gap-3 sm:gap-4">
-          {/* Brand Logo */}
-          <Link
-            href="/"
-            className="flex items-center gap-2 font-semibold text-lg tracking-tight group shrink-0"
-          >
-            <span className="flex h-8 w-8 xs:h-9 xs:w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-background shadow-xs transition-transform group-hover:scale-105">
-              <BrandMark size={36} className="h-full w-full object-cover" />
-            </span>
-            <div className="flex flex-col shrink-0">
-              <span className="font-sans font-bold text-base xs:text-lg sm:text-xl tracking-tight text-foreground leading-tight whitespace-nowrap">
-                KaamSetu
-              </span>
-              <span className="hidden sm:block text-[9px] font-semibold tracking-wider text-muted-foreground uppercase whitespace-nowrap leading-none mt-0.5">
-                Hyperlocal Marketplace
-              </span>
-            </div>
-          </Link>
+      <nav aria-label="Main" className="mx-auto flex h-[72px] max-w-[1560px] items-center gap-2 px-5 sm:px-8 lg:px-12">
+        <Link href="/" className="mr-auto flex items-center gap-2.5 rounded-xl">
+          <Wordmark />
+        </Link>
 
-          {/* Desktop Guest Nav */}
-          <div className="hidden lg:flex items-center gap-5 xl:gap-7">
-            {desktopNavItems.map((item) => (
+        <div className="mr-2 hidden items-center lg:flex">
+          {LINKS.map((link) => {
+            const active = pathname.startsWith(link.href);
+            return (
               <Link
-                key={item.href}
-                href={item.href}
-                onClick={(e) => handleSmoothScroll(e, item.href)}
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors whitespace-nowrap py-1"
+                key={link.href}
+                href={link.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "rounded-full px-4 py-2.5 text-[15px] font-semibold underline-offset-[6px] hover:underline hover:decoration-2",
+                  active && "underline decoration-marigold decoration-[3px]"
+                )}
               >
-                {item.label}
+                {link.label}
               </Link>
-            ))}
-          </div>
-
-          {/* Right Actions */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <LanguageSelector className="inline-flex h-9 scale-95 sm:scale-100" />
-
-            {/* Theme Toggle */}
-            <button
-              type="button"
-              onClick={() =>
-                setTheme(resolvedTheme === "dark" ? "light" : "dark")
-              }
-              className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors hover:bg-muted border border-border/60 shrink-0"
-              aria-label="Toggle theme"
-            >
-              {resolvedTheme === "dark" ? (
-                <Sun className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
-
-            {/* Auth CTA or logout */}
-            {isAuthenticated && user ? (
-              <div className="flex items-center gap-2 shrink-0">
-                <Link
-                  href={
-                    user.role === "ADMIN" || user.role === "SUPPORT"
-                      ? "/admin"
-                      : user.role === "WORKER"
-                      ? "/worker"
-                      : "/customer"
-                  }
-                  className="hidden sm:inline-flex items-center gap-2 px-3 h-9 rounded-lg bg-secondary text-xs font-semibold border border-border whitespace-nowrap"
-                >
-                  <UserIcon className="w-3.5 h-3.5 text-primary shrink-0" />
-                  <span className="whitespace-nowrap">
-                    {user.fullName
-                      ? user.fullName.split(" ")[0]
-                      : t("nav.dashboard", "Dashboard")}
-                  </span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => logout()}
-                  className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground transition-colors hover:bg-muted border border-border/60 shrink-0"
-                  title="Logout"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                <Link
-                  href="/login"
-                  className="hidden sm:inline-flex items-center h-9 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors px-2.5 sm:px-3 whitespace-nowrap"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/customer/jobs/new"
-                  className="inline-flex items-center justify-center h-9 sm:h-10 px-2.5 xs:px-3.5 sm:px-4 text-xs sm:text-sm font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors whitespace-nowrap shadow-xs"
-                >
-                  <span>Book</span>
-                  <span className="hidden xs:inline">&nbsp;Service</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 ml-0.5 xs:ml-1 shrink-0" />
-                </Link>
-              </div>
-            )}
-
-            {/* Mobile Hamburger — 44px square for touch ergonomics */}
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden inline-flex h-9 w-9 items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
-              aria-label="Toggle menu"
-              aria-expanded={mobileMenuOpen}
-            >
-              {mobileMenuOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
-            </button>
-          </div>
-        </nav>
-      </div>
-
-      {/* Mobile Menu Dropdown — scrollable, sized to the phone viewport */}
-      {mobileMenuOpen && (
-        <div
-          id="mobile-menu"
-          className="lg:hidden overflow-y-auto overscroll-contain border-b border-border bg-background/95 backdrop-blur-xl px-6 py-6 space-y-4 animate-menu-drop max-h-[calc(100dvh-4rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))]"
-        >
-          <div className="flex flex-col space-y-2">
-            {mobileNavItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={(e) => handleSmoothScroll(e, item.href)}
-                className="flex items-center justify-between text-base font-medium text-muted-foreground hover:text-foreground py-2.5 border-b border-border/40"
-              >
-                <span>{item.label}</span>
-              </Link>
-            ))}
-          </div>
-
-          <div className="pt-4 border-t border-border flex flex-col gap-3">
-            {isAuthenticated ? (
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full flex items-center justify-center gap-2 min-h-touch py-2.5 rounded-lg border border-border text-sm font-semibold"
-              >
-                <LogOut className="w-4 h-4" />
-                <span>Logout</span>
-              </button>
-            ) : (
-              <>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center justify-center min-h-touch py-2.5 rounded-lg border border-border text-sm font-semibold"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/customer/jobs/new"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full flex items-center justify-center min-h-touch py-2.5 rounded-lg bg-primary text-primary-foreground text-sm font-semibold shadow-xs"
-                >
-                  Book Service
-                </Link>
-              </>
-            )}
-          </div>
+            );
+          })}
         </div>
-      )}
+
+        <LanguageSelector className="hidden border-0 bg-transparent text-current sm:inline-flex" />
+        <button
+          type="button"
+          onClick={() => setTheme(dark ? "light" : "dark")}
+          aria-label={dark ? "Use light theme" : "Use dark theme"}
+          className="hidden h-11 w-11 items-center justify-center rounded-full hover:bg-current/10 sm:inline-flex"
+        >
+          {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+        </button>
+
+        {isAuthenticated ? (
+          <Button asChild className={cn("h-11 gap-1 px-5", onField && "bg-ink text-white hover:bg-ink/80")}>
+            <Link href={dashboard}>
+              Dashboard
+            </Link>
+          </Button>
+        ) : (
+          <>
+            <Link href="/login" className="hidden rounded-full px-4 py-2.5 text-[15px] font-semibold underline-offset-[6px] hover:underline sm:block">
+              Sign in
+            </Link>
+            <Button asChild className={cn("h-11 gap-1 px-5", onField && "bg-ink text-white hover:bg-ink/80")}>
+              <Link href="/customer/jobs/new">
+                Book<span className="hidden sm:inline">a worker</span>
+              </Link>
+            </Button>
+          </>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-label={open ? "Close menu" : "Open menu"}
+          aria-expanded={open}
+          aria-controls="site-menu"
+          className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-full lg:hidden"
+        >
+          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+        </button>
+      </nav>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            id="site-menu"
+            className="absolute inset-x-0 top-full flex h-[calc(100dvh-72px)] flex-col overflow-y-auto overscroll-contain bg-background px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-8 lg:hidden"
+            initial={{ opacity: 0, y: -12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12, transition: { duration: 0.12 } }}
+          >
+            <div className="flex flex-col pt-4">
+              {LINKS.map((link) => (
+                <Link key={link.href} href={link.href} className="font-display border-b-2 border-foreground/10 py-4 text-4xl">
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+            <div className="mt-auto flex flex-wrap items-center gap-3 pt-8">
+              {isAuthenticated ? (
+                <Button variant="outline" onClick={() => void logout()}>
+                  Sign out
+                </Button>
+              ) : (
+                <Button asChild variant="outline">
+                  <Link href="/login">Sign in</Link>
+                </Button>
+              )}
+              <LanguageSelector className="h-12" />
+              <Button variant="ghost" size="icon" onClick={() => setTheme(dark ? "light" : "dark")} aria-label={dark ? "Use light theme" : "Use dark theme"}>
+                {dark ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              </Button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

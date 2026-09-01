@@ -297,7 +297,7 @@ async function seedUsers(ctx: Ctx): Promise<void> {
               const coords = jitteredCoordinates(c.town, c.n + i * 100);
               return {
                 label: addr.label,
-                line: addr.line,
+                addressLine: addr.line,
                 city: addr.city,
                 state: 'Goa',
                 pincode: addr.pincode,

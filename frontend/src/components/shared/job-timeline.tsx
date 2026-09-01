@@ -1,5 +1,8 @@
-import { CheckCircle2, Clock, Car, Wrench, Check } from "lucide-react";
+"use client";
+
+import { motion } from "motion/react";
 import type { JobStatus } from "@/features/jobs/types";
+import { softSpring } from "@/components/motion";
 import { cn } from "@/lib/utils";
 
 interface JobTimelineProps {
@@ -7,86 +10,69 @@ interface JobTimelineProps {
   className?: string;
 }
 
-const STEPS: { status: JobStatus; label: string; icon: typeof Clock }[] = [
-  { status: "ACCEPTED", label: "Assigned", icon: CheckCircle2 },
-  { status: "EN_ROUTE", label: "En Route", icon: Car },
-  { status: "ARRIVED", label: "Arrived", icon: Check },
-  { status: "IN_PROGRESS", label: "In Progress", icon: Wrench },
-  { status: "COMPLETED", label: "Completed", icon: CheckCircle2 },
+const STEPS: { status: JobStatus; label: string }[] = [
+  { status: "ACCEPTED", label: "Booked" },
+  { status: "EN_ROUTE", label: "On the way" },
+  { status: "ARRIVED", label: "Arrived" },
+  { status: "IN_PROGRESS", label: "Working" },
+  { status: "COMPLETED", label: "Done" },
 ];
 
-const STATUS_ORDER: Record<string, number> = {
-  DRAFT: 0,
-  OPEN: 0,
-  MATCHING: 0,
-  OFFERED: 0,
-  ACCEPTED: 1,
-  EN_ROUTE: 2,
-  ARRIVED: 3,
-  IN_PROGRESS: 4,
-  COMPLETED: 5,
-  CANCELLED: -1,
-  EXPIRED: -1,
-  DISPUTED: -2,
+const STOPPED: Partial<Record<JobStatus, string>> = {
+  CANCELLED: "This job was cancelled.",
+  EXPIRED: "This job closed without anyone taking it.",
+  DISPUTED: "This job is paused while a reported problem is reviewed.",
 };
 
+/** Five bars, one per stage. The current one is tall, filled and named in bold. */
 export function JobTimeline({ status, className }: JobTimelineProps) {
-  const currentStepIndex = STATUS_ORDER[status] ?? 0;
-
-  if (status === "CANCELLED" || status === "EXPIRED" || status === "DISPUTED") {
+  const stopped = STOPPED[status];
+  if (stopped) {
     return (
-      <div className={cn("p-4 rounded-xl border border-destructive/20 bg-destructive/5 text-center", className)}>
-        <span className="font-semibold text-sm text-destructive uppercase tracking-wider">
-          Job {status}
-        </span>
-      </div>
+      <p
+        className={cn(
+          "rounded-xl border-2 p-4 font-semibold",
+          status === "DISPUTED" ? "border-destructive" : "border-border",
+          className
+        )}
+      >
+        {stopped}
+      </p>
     );
   }
 
+  // -1 while nobody has taken the job yet.
+  const current = STEPS.findIndex((step) => step.status === status);
+
   return (
-    <div className={cn("w-full py-4", className)}>
-      <div className="flex items-center justify-between relative">
-        {/* Connecting line */}
-        <div className="absolute top-1/2 left-4 right-4 -translate-y-1/2 h-1 bg-muted -z-0" />
-        <div
-          className="absolute top-1/2 left-4 -translate-y-1/2 h-1 bg-primary transition-all duration-500 -z-0"
-          style={{
-            width: `${Math.min(100, Math.max(0, ((currentStepIndex - 1) / (STEPS.length - 1)) * 100))}%`,
-          }}
-        />
-
-        {STEPS.map((step, index) => {
-          const stepNum = index + 1;
-          const isDone = currentStepIndex > stepNum;
-          const isCurrent = currentStepIndex === stepNum;
-          const Icon = step.icon;
-
-          return (
-            <div key={step.status} className="flex flex-col items-center gap-1.5 z-10">
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-full flex items-center justify-center border-2 transition-all text-xs font-bold",
-                  isDone
-                    ? "bg-primary border-primary text-primary-foreground"
-                    : isCurrent
-                    ? "bg-background border-primary text-primary ring-4 ring-primary/20 scale-110"
-                    : "bg-background border-muted text-muted-foreground"
-                )}
-              >
-                {isDone ? <Check className="h-4 w-4 stroke-[3]" /> : <Icon className="h-4 w-4" />}
-              </div>
-              <span
-                className={cn(
-                  "text-[11px] font-medium transition-colors text-center hidden sm:block",
-                  isCurrent ? "text-primary font-bold" : isDone ? "text-foreground" : "text-muted-foreground"
-                )}
-              >
-                {step.label}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <ol className={cn("grid w-full grid-cols-5 items-end gap-1.5", className)}>
+      {STEPS.map((step, index) => {
+        const done = index < current || status === "COMPLETED";
+        const now = index === current && status !== "COMPLETED";
+        return (
+          <li key={step.status} aria-current={now ? "step" : undefined} className="min-w-0">
+            <span className={cn("block overflow-hidden rounded-full bg-foreground/10", now ? "h-4" : "h-2")}>
+              {(done || now) && (
+                <motion.span
+                  className={cn("block h-full w-full origin-left rounded-full", now ? "bg-marigold" : "bg-primary")}
+                  initial={{ scaleX: 0 }}
+                  animate={{ scaleX: 1 }}
+                  transition={{ ...softSpring, delay: index * 0.08 }}
+                />
+              )}
+            </span>
+            <span
+              className={cn(
+                "mt-2 block text-xs leading-tight sm:text-sm",
+                now ? "font-bold text-foreground" : done ? "text-foreground" : "text-muted-foreground"
+              )}
+            >
+              {step.label}
+              {done && <span className="sr-only">, done</span>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

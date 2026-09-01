@@ -1,222 +1,187 @@
 "use client";
 
 import { use, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Lock,
-} from "lucide-react";
-import { Container } from "@/components/layout/container";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { DistanceDisplay } from "@/components/shared/distance-display";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { ToolArt } from "@/components/three/tool-art";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { jobsApi } from "@/features/jobs/api";
+import { OFFER_KEYS, offersApi, type WorkerOffer } from "@/features/offers/api";
+import { CountdownBar } from "@/features/offers/components/countdown-bar";
+import { OfferOutcome } from "@/features/offers/components/offer-outcome";
+import { timeLeft, useNow } from "@/features/offers/components/use-countdown";
+import { errorMessage, formatKm, formatWhen, jobTrade } from "@/features/workers/components/format";
+import { BackLink, Problem } from "@/features/workers/components/states";
+import { useWords } from "@/features/workers/components/words";
 import { ApiError } from "@/lib/api/errors";
+import { QUERY_KEYS } from "@/lib/api/query-keys";
+import { formatMoney } from "@/lib/money/format-money";
+import { cn } from "@/lib/utils";
 
-export default function WorkerOfferDetailPage({
-  params,
-}: {
-  params: Promise<{ offerId: string }>;
-}) {
-  const { offerId } = use(params);
+function OpenOffer({ offer }: { offer: WorkerOffer }) {
+  const words = useWords();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const now = useNow();
+  const left = timeLeft(offer.expiresAt, offer.createdAt, now);
+  const [declining, setDeclining] = useState(false);
+  const trade = jobTrade(offer.categorySlug || offer.category, offer.title);
 
-  const [alreadyAssignedError, setAlreadyAssignedError] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [declineDialogOpen, setDeclineDialogOpen] = useState(false);
-
-  const { data: offer, isLoading, error } = useQuery({
-    queryKey: ["worker", "offer", offerId],
-    queryFn: () => jobsApi.getOfferById(offerId),
-  });
-
-  const acceptMutation = useMutation({
-    mutationFn: () => jobsApi.acceptOffer(offerId),
-    onSuccess: (data) => {
-      // Direct to active job execution
-      router.push(`/worker/jobs/${data.job.id}`);
+  const accept = useMutation({
+    mutationFn: () => jobsApi.acceptOffer(offer.id),
+    onSuccess: ({ job }) => {
+      navigator.vibrate?.([40, 60, 40]);
+      queryClient.invalidateQueries({ queryKey: OFFER_KEYS.list });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.JOBS.all });
+      toast.done("The job is yours");
+      router.push(`/worker/jobs/${job.id}`);
     },
-    onError: (err: unknown) => {
-      if (err instanceof ApiError) {
-        if (err.code === "JOB_ALREADY_ASSIGNED" || err.status === 409) {
-          setAlreadyAssignedError(true);
-          return;
-        }
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage("Could not accept job. Please try again.");
+    onError: (error) => {
+      // A 409 means it is gone; the refetch shows which way it went.
+      if (error instanceof ApiError && error.status === 409) {
+        queryClient.invalidateQueries({ queryKey: OFFER_KEYS.list });
+        return;
       }
+      toast.problem(errorMessage(error, "Could not accept the job. Try again."));
     },
   });
 
-  const declineMutation = useMutation({
-    mutationFn: () => jobsApi.declineOffer(offerId),
+  const decline = useMutation({
+    mutationFn: () => jobsApi.declineOffer(offer.id),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: OFFER_KEYS.list });
+      toast.done("Offer declined");
       router.push("/worker/offers");
     },
+    onError: (error) => {
+      queryClient.invalidateQueries({ queryKey: OFFER_KEYS.list });
+      toast.problem(errorMessage(error, "Could not decline. Try again."));
+    },
   });
 
-  if (isLoading) {
+  if (accept.error instanceof ApiError && accept.error.status === 409) {
+    const expired = /expired/i.test(accept.error.message) || left.expired;
     return (
-      <Container className="py-12 max-w-lg text-center space-y-4">
-        <Loader2 className="h-10 w-10 animate-spin text-primary mx-auto" />
-        <p className="text-sm text-muted-foreground">Loading offer details...</p>
-      </Container>
+      <OfferOutcome
+        trade={trade}
+        title={expired ? "This offer timed out" : "Someone else took this job"}
+        detail={expired ? "The time to answer ran out. Stay online for the next one." : "Another worker accepted first. Stay online for the next one."}
+      />
     );
   }
-
-  if (error || !offer) {
-    return (
-      <Container className="py-12 max-w-lg text-center space-y-4">
-        <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
-        <h2 className="text-xl font-bold">Offer Not Found or Expired</h2>
-        <p className="text-sm text-muted-foreground">
-          This broadcast has expired or has been removed.
-        </p>
-        <Button asChild>
-          <Link href="/worker/offers">Back to Nearby Offers</Link>
-        </Button>
-      </Container>
-    );
+  if (left.expired && !accept.isPending && !accept.isSuccess) {
+    return <OfferOutcome trade={trade} title="This offer timed out" detail="The time to answer ran out. Stay online for the next one." />;
   }
 
   return (
-    <Container className="py-6 max-w-xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Button asChild variant="ghost" size="icon">
-          <Link href="/worker/offers">
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-xl font-bold tracking-tight text-foreground">Review Job Opportunity</h1>
-          <p className="text-xs text-muted-foreground">Offer ID: #{offer.id.slice(-8)}</p>
+    <div className="mx-auto max-w-xl">
+      <BackLink href="/worker/offers">All offers</BackLink>
+
+      <div className="rounded-3xl bg-marigold p-5 text-ink sm:p-7">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-lg font-bold">Answer within</p>
+          <p role="timer" className={cn("font-display text-4xl tabular-nums", left.urgent && "rounded-full bg-rani px-4 py-1 text-white")}>
+            {left.label}
+          </p>
+        </div>
+        <CountdownBar fraction={left.fraction} urgent={left.urgent} tone="bg-ink" className="mt-3 h-3 bg-ink/15" />
+
+        <div className="mt-5 flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold">{offer.estimatedAmount ? "You get about" : "Pay"}</p>
+            <p className="font-display text-6xl tabular-nums sm:text-7xl">
+              {offer.estimatedAmount ? formatMoney(offer.estimatedAmount) : <span className="text-4xl">To agree</span>}
+            </p>
+          </div>
+          <ToolArt trade={trade} className="h-24 w-24 shrink-0 sm:h-32 sm:w-32" sizes="128px" priority />
         </div>
       </div>
 
-      {/* Concurrency Error Banner */}
-      {alreadyAssignedError && (
-        <Card className="border-destructive/30 bg-destructive/10 text-destructive p-4 space-y-3">
-          <div className="flex items-start gap-3">
-            <XCircle className="h-6 w-6 shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <h3 className="font-bold text-sm">Job Already Assigned</h3>
-              <p className="text-xs">
-                Another nearby professional accepted this job just before you. Don&apos;t worry, new jobs will appear shortly!
-              </p>
-            </div>
-          </div>
-          <Button asChild variant="outline" size="sm" className="w-full">
-            <Link href="/worker/offers">Return to Available Offers</Link>
-          </Button>
-        </Card>
-      )}
+      <h1 className="mt-6 text-3xl font-bold leading-tight tracking-tight">{offer.title}</h1>
+      {offer.urgency === "EMERGENCY" && <p className="mt-2 inline-block rounded-full bg-rani px-3 py-1 text-sm font-bold text-white">Urgent, needed now</p>}
 
-      {errorMessage && !alreadyAssignedError && (
-        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-start gap-2">
-          <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
-          <span>{errorMessage}</span>
+      <dl className="mt-4 divide-y divide-border border-y border-border">
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="text-muted-foreground">Where</dt>
+          <dd className="text-right text-xl font-bold">
+            {offer.approximateLocality}, {formatKm(offer.distanceKm)}
+          </dd>
         </div>
-      )}
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="text-muted-foreground">When</dt>
+          <dd className="text-right text-xl font-bold">{formatWhen(offer.preferredTime)}</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 py-3">
+          <dt className="text-muted-foreground">Trade</dt>
+          <dd className="text-right text-xl font-bold">{offer.category}</dd>
+        </div>
+      </dl>
+      {offer.description && <p className="mt-4 whitespace-pre-wrap text-lg">{offer.description}</p>}
+      <p className="mt-3 text-sm text-muted-foreground">You see the full address and phone number after you accept.</p>
 
-      <Card>
-        <CardHeader className="space-y-2">
-          <div className="flex justify-between items-start">
-            <Badge variant="outline" className="uppercase text-xs font-semibold">
-              {offer.category}
-            </Badge>
-            <Badge
-              variant={offer.urgency === "EMERGENCY" ? "destructive" : "secondary"}
-              className="uppercase text-xs"
-            >
-              {offer.urgency}
-            </Badge>
-          </div>
-          <CardTitle className="text-xl font-bold">{offer.title}</CardTitle>
-          <CardDescription className="text-sm">{new Date(offer.preferredTime).toLocaleString()}</CardDescription>
-        </CardHeader>
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-6 bg-background px-4 pb-2 pt-3 md:bottom-0">
+        <Button className="h-[72px] w-full text-2xl font-extrabold" isLoading={accept.isPending} disabled={decline.isPending} onClick={() => accept.mutate()}>
+          {words("accept")}
+        </Button>
+        <Button variant="ghost" className="mt-1 w-full text-muted-foreground" disabled={accept.isPending || decline.isPending} onClick={() => setDeclining(true)}>
+          {words("decline")}
+        </Button>
+      </div>
 
-        <CardContent className="space-y-4">
-          <div className="space-y-1">
-            <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider">
-              Customer Requirements
-            </h4>
-            <p className="text-sm text-muted-foreground bg-muted/40 p-3 rounded-lg whitespace-pre-wrap">
-              {offer.description}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3 rounded-lg border bg-card space-y-1">
-              <span className="text-xs text-muted-foreground">Approximate Locality</span>
-              <p className="font-semibold text-sm text-foreground">{offer.approximateLocality}</p>
-              <DistanceDisplay meters={offer.distanceKm * 1000} className="text-xs text-muted-foreground block" />
-            </div>
-
-            <div className="p-3 rounded-lg border bg-card space-y-1">
-              <span className="text-xs text-muted-foreground">Estimated Payout</span>
-              <p className="font-bold text-base text-primary">
-                {offer.estimatedAmount ? `₹${offer.estimatedAmount}` : "To be agreed"}
-              </p>
-              <span className="text-[11px] text-muted-foreground block">Zero commission cut</span>
-            </div>
-          </div>
-
-          {/* Privacy note */}
-          <div className="p-3 rounded-lg bg-muted/50 border flex items-start gap-2.5 text-xs text-muted-foreground">
-            <Lock className="h-4 w-4 shrink-0 text-muted-foreground mt-0.5" />
-            <span>
-              For customer privacy, the exact apartment/street address will be unlocked after you accept this request.
-            </span>
-          </div>
-        </CardContent>
-
-        <CardFooter className="flex flex-col sm:flex-row gap-3 pt-2">
-          <Button
-            variant="outline"
-            onClick={() => setDeclineDialogOpen(true)}
-            disabled={acceptMutation.isPending || alreadyAssignedError}
-            className="w-full sm:w-1/3"
-          >
-            Decline
-          </Button>
-          <Button
-            onClick={() => acceptMutation.mutate()}
-            disabled={acceptMutation.isPending || alreadyAssignedError}
-            className="w-full sm:w-2/3"
-            size="lg"
-          >
-            {acceptMutation.isPending ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Confirming Assignment...
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="mr-2 h-5 w-5" /> Accept Job
-              </>
-            )}
-          </Button>
-        </CardFooter>
-      </Card>
-
-      {/* Decline confirmation */}
       <ConfirmDialog
-        open={declineDialogOpen}
-        onOpenChange={setDeclineDialogOpen}
-        title="Decline this job offer?"
-        description="Are you sure you want to decline? It will be removed from your incoming offers list."
-        confirmText={declineMutation.isPending ? "Declining..." : "Yes, Decline Offer"}
+        open={declining}
+        onOpenChange={setDeclining}
+        title="Decline this job?"
+        description="It will leave your offers and go to other workers."
+        confirmText={words("decline")}
+        cancelText="Keep it"
         variant="destructive"
-        onConfirm={() => declineMutation.mutate()}
+        onConfirm={() => {
+          setDeclining(false);
+          decline.mutate();
+        }}
       />
-    </Container>
+    </div>
   );
+}
+
+export default function WorkerOfferDetailPage({ params }: { params: Promise<{ offerId: string }> }) {
+  const { offerId } = use(params);
+  const offer = useQuery({ queryKey: OFFER_KEYS.detail(offerId), queryFn: () => offersApi.get(offerId) });
+
+  if (offer.isLoading) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4">
+        <Skeleton className="h-60 rounded-3xl" />
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-40 rounded-2xl" />
+      </div>
+    );
+  }
+  if (offer.error || !offer.data) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <BackLink href="/worker/offers">All offers</BackLink>
+        <Problem title="Could not open this offer" detail={errorMessage(offer.error, "It may have been removed.")} onRetry={() => offer.refetch()} />
+      </div>
+    );
+  }
+
+  const data = offer.data;
+  const trade = jobTrade(data.categorySlug || data.category, data.title);
+  switch (data.status) {
+    case "ACCEPTED":
+      return <OfferOutcome trade={trade} title="You took this job" detail={data.title} jobId={data.jobId} />;
+    case "REJECTED":
+      return <OfferOutcome trade={trade} title="You declined this job" detail={data.title} />;
+    case "WITHDRAWN":
+      return <OfferOutcome trade={trade} title="Someone else took this job" detail="Stay online for the next one." />;
+    case "EXPIRED":
+      return <OfferOutcome trade={trade} title="This offer timed out" detail="The time to answer ran out. Stay online for the next one." />;
+    default:
+      return <OpenOffer offer={data} />;
+  }
 }

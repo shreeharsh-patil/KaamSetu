@@ -1,107 +1,103 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { Eye, AlertCircle } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { adminApi } from "@/features/admin/api";
-import type { JobStatus } from "@/features/jobs/types";
+import { formatDate, sentence, countLabel } from "@/features/admin/format";
+import { useAdminList } from "@/features/admin/use-admin-list";
+import { useCategories, usePeople } from "@/features/admin/use-lookups";
+import { AdminHeader } from "@/features/admin/components/admin-header";
+import { Chips, ExportButton, SearchBox, Toolbar } from "@/features/admin/components/toolbar";
+import { DataTable } from "@/features/admin/components/data-table";
+import { ListState } from "@/features/admin/components/list-state";
+import { DetailSheet } from "@/features/admin/components/detail-sheet";
+import { JobFacts } from "@/features/admin/components/job-facts";
+import { StatusBadge } from "@/components/shared/status-badge";
+import type { AdminJob } from "@/features/admin/types";
 
-export default function AdminJobsMonitorPage() {
-  const [statusFilter, setStatusFilter] = useState("");
+const STATUSES = [
+  { value: "", label: "All" },
+  { value: "OPEN", label: "Open" },
+  { value: "MATCHING", label: "Searching" },
+  { value: "OFFERED", label: "Offered" },
+  { value: "ACCEPTED", label: "Accepted" },
+  { value: "EN_ROUTE", label: "On the way" },
+  { value: "IN_PROGRESS", label: "In progress" },
+  { value: "COMPLETED", label: "Completed" },
+  { value: "DISPUTED", label: "Disputed" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "EXPIRED", label: "Expired" },
+];
 
-  const { data: jobs = [], isLoading, error } = useQuery({
-    queryKey: ["admin", "jobs", statusFilter],
-    queryFn: () => adminApi.getJobs(statusFilter),
-  });
+export default function AdminJobsPage() {
+  const [status, setStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<AdminJob | null>(null);
+  const { nameOf } = usePeople();
+  const categories = useCategories();
+
+  const query = useAdminList(["jobs", status], (cursor) => adminApi.getJobs({ status: status || undefined, cursor }));
+  const categoryOf = (j: AdminJob) => categories.get(j.categoryId)?.name ?? "";
+  const workerOf = (j: AdminJob) => (j.assignedWorkerId ? nameOf(j.assignedWorkerId) : "Nobody yet");
+  const term = search.trim().toLowerCase();
+  const rows = term
+    ? query.rows.filter((j) =>
+        `${j.title} ${j.description ?? ""} ${categoryOf(j)} ${nameOf(j.customerId)} ${workerOf(j)}`.toLowerCase().includes(term)
+      )
+    : query.rows;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Platform Jobs Pipeline</h1>
-          <p className="text-sm text-muted-foreground">
-            Real-time tracking of service requests across all categories
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {["", "OPEN", "MATCHING", "OFFERED", "IN_PROGRESS", "COMPLETED", "CANCELLED"].map((s) => (
-            <Button
-              key={s}
-              variant={statusFilter === s ? "default" : "outline"}
-              size="sm"
-              onClick={() => setStatusFilter(s)}
-              className="text-xs"
-            >
-              {s || "All Stages"}
-            </Button>
-          ))}
-        </div>
-      </div>
+    <div>
+      <AdminHeader title="Jobs">
+        <ExportButton
+          name="kaamsetu-jobs"
+          rows={rows}
+          columns={[
+            { header: "Title", value: (j) => j.title },
+            { header: "Trade", value: categoryOf },
+            { header: "Status", value: (j) => j.status },
+            { header: "Urgency", value: (j) => j.urgency },
+            { header: "Customer", value: (j) => nameOf(j.customerId) },
+            { header: "Worker", value: (j) => (j.assignedWorkerId ? workerOf(j) : "") },
+            { header: "Posted", value: (j) => j.createdAt },
+            { header: "Job id", value: (j) => j.id },
+          ]}
+        />
+      </AdminHeader>
 
-      <Card>
-        <CardContent className="p-0 overflow-x-auto">
-          {isLoading ? (
-            <div className="p-8 space-y-3">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-14 rounded-lg bg-muted/40 animate-pulse" />
-              ))}
-            </div>
-          ) : error ? (
-            <div className="p-8 text-center text-destructive text-sm flex items-center justify-center gap-2">
-              <AlertCircle className="h-4 w-4" /> Failed to load jobs.
-            </div>
-          ) : jobs.length === 0 ? (
-            <div className="p-12 text-center text-muted-foreground text-sm">
-              No jobs found matching the selected status.
-            </div>
-          ) : (
-            <div className="w-full overflow-x-auto">
-              <table className="w-full text-left text-sm min-w-[700px]">
-              <thead className="border-b bg-muted/40 text-xs font-semibold text-muted-foreground uppercase">
-                <tr>
-                  <th className="p-4">Job Title</th>
-                  <th className="p-4">Category</th>
-                  <th className="p-4">Customer</th>
-                  <th className="p-4">Worker</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4">Locality</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {jobs.map((job) => (
-                  <tr key={job.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="p-4 font-semibold text-foreground max-w-xs truncate">
-                      {job.title}
-                    </td>
-                    <td className="p-4 text-xs capitalize text-muted-foreground">{job.category}</td>
-                    <td className="p-4 text-xs font-medium text-foreground">{job.customerName}</td>
-                    <td className="p-4 text-xs text-muted-foreground">
-                      {job.workerName || "Unassigned"}
-                    </td>
-                    <td className="p-4">
-                      <StatusBadge status={job.status as JobStatus} />
-                    </td>
-                    <td className="p-4 text-xs text-muted-foreground">{job.locality}</td>
-                    <td className="p-4 text-right">
-                      <Button asChild variant="ghost" size="sm" className="h-8 text-xs">
-                        <Link href={`/customer/jobs/${job.id}`}>
-                          <Eye className="h-3.5 w-3.5 mr-1" /> View
-                        </Link>
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <Toolbar count={query.isLoading ? "Loading" : countLabel(rows.length, query.hasNextPage, "job")}>
+        <SearchBox value={search} onChange={setSearch} label="Filter by job, trade or person" />
+        <Chips label="Stage" options={STATUSES} value={status} onChange={setStatus} />
+      </Toolbar>
+
+      <ListState
+        query={query}
+        count={rows.length}
+        empty={{ title: "No jobs here", note: "Nothing matches this stage and search." }}
+      >
+        <DataTable
+          label="Jobs"
+          rows={rows}
+          rowKey={(j) => j.id}
+          onOpen={setSelected}
+          columns={[
+            { header: "Job", cell: (j) => <span className="font-semibold">{j.title}</span> },
+            { header: "Trade", className: "hidden w-36 lg:table-cell", cell: categoryOf },
+            { header: "Customer", className: "w-40", cell: (j) => nameOf(j.customerId) },
+            { header: "Worker", className: "hidden w-40 xl:table-cell", cell: workerOf },
+            { header: "Status", className: "w-44", cell: (j) => <StatusBadge status={j.status} /> },
+            { header: "Posted", className: "hidden w-32 lg:table-cell", cell: (j) => formatDate(j.createdAt) },
+          ]}
+          stacked={(j) => ({
+            title: j.title,
+            meta: `${categoryOf(j) || sentence(j.urgency)}, ${formatDate(j.createdAt)}`,
+            aside: <StatusBadge status={j.status} />,
+          })}
+        />
+      </ListState>
+
+      <DetailSheet open={Boolean(selected)} onClose={() => setSelected(null)} title="Job details">
+        {selected && <JobFacts jobId={selected.id} timeline />}
+      </DetailSheet>
     </div>
   );
 }

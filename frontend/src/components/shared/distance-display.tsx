@@ -1,4 +1,4 @@
-import { MapPin } from "lucide-react";
+import { MapPin } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 export interface DistanceDisplayProps {
@@ -33,14 +33,9 @@ export function DistanceDisplay({
         className
       )}
     >
-      <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
+      <MapPin className="h-3.5 w-3.5 shrink-0" />
       <span>{formatted}</span>
-      {areaName && (
-        <>
-          <span>•</span>
-          <span className="truncate max-w-[150px]">{areaName}</span>
-        </>
-      )}
+      {areaName && <span className="max-w-[150px] truncate">, {areaName}</span>}
     </span>
   );
 }

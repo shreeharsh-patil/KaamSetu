@@ -18,30 +18,21 @@ interface BackendNotification {
 export const notificationsApi = {
   getNotifications: async (): Promise<AppNotification[]> => {
     const res = await apiClient.get<{ notifications: BackendNotification[] } | BackendNotification[]>(
-      API_ENDPOINTS.NOTIFICATIONS.LIST
+      API_ENDPOINTS.NOTIFICATIONS.LIST,
+      { params: { limit: 50 } }
     );
     const raw = Array.isArray(res) ? res : res.notifications ?? [];
 
-    return raw.map((n) => {
-      let link = n.link;
-      if (!link && n.data) {
-        if (n.data["conversationId"]) {
-          link = `/messages/${n.data["conversationId"]}`;
-        } else if (n.data["jobId"]) {
-          link = `/jobs/${n.data["jobId"]}`;
-        }
-      }
-
-      return {
-        id: n.id,
-        title: n.title,
-        body: n.body,
-        type: n.type as AppNotification["type"],
-        read: Boolean(n.readAt || n.read),
-        link,
-        createdAt: n.createdAt,
-      };
-    });
+    return raw.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      type: n.type as AppNotification["type"],
+      read: Boolean(n.readAt || n.read),
+      link: n.link,
+      data: n.data,
+      createdAt: n.createdAt,
+    }));
   },
 
   /** Unread badge count for nav (client-side; backend has no count endpoint). */

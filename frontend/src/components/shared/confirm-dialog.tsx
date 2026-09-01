@@ -10,7 +10,6 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { AlertTriangle } from "lucide-react";
 
 export interface ConfirmDialogProps {
   isOpen: boolean;
@@ -51,12 +50,8 @@ export function ConfirmDialog({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10 text-destructive shrink-0">
-              {icon || <AlertTriangle className="h-5 w-5" />}
-            </div>
-            <DialogTitle>{title}</DialogTitle>
-          </div>
+          {icon}
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="pt-2">{description}</DialogDescription>
         </DialogHeader>
 

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { ErrorState } from "@/components/feedback/error-state";
+import "@/styles/globals.css";
 
+/** Replaces the whole document when the root layout itself fails, so it stands on its own. */
 export default function GlobalFatalError({
   error,
   reset,
@@ -16,16 +17,19 @@ export default function GlobalFatalError({
 
   return (
     <html lang="en">
-      <body className="min-h-screen flex items-center justify-center p-4 bg-slate-50 text-slate-900 font-sans">
-        <div className="w-full max-w-md">
-          <ErrorState
-            title="Critical Platform Error"
-            message="A critical error occurred in the application root shell. Please try recovering below."
-            digest={error.digest}
-            onRetry={reset}
-            actionText="Recover Application"
-          />
-        </div>
+      <body className="flex min-h-screen items-center justify-center bg-background p-6 text-foreground">
+        <main role="alert" className="w-full max-w-md">
+          <h1 className="text-4xl font-bold tracking-tight">KaamSetu could not start</h1>
+          <p className="mt-3 text-lg text-muted-foreground">Reload to try again.</p>
+          {error.digest && <p className="mt-1 break-all text-sm text-muted-foreground">Reference {error.digest}</p>}
+          <button
+            type="button"
+            onClick={reset}
+            className="mt-6 h-12 rounded-full bg-primary px-6 font-bold text-primary-foreground"
+          >
+            Reload
+          </button>
+        </main>
       </body>
     </html>
   );

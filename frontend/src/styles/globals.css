@@ -2,464 +2,149 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Design rules live in frontend/DESIGN.md. */
+
 @layer base {
   :root {
-    /* Base surfaces - KaamSetu Clean Slate */
-    --background: 215 28% 97%;
-    --foreground: 222 47% 11%;
-
-    /* Card & Popovers */
+    color-scheme: light;
+    --background: 140 14% 96%;
+    --foreground: 162 50% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 162 50% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    /* Primary: KaamSetu Deep Royal Navy & Action Indigo */
-    --primary: 226 68% 34%;
-    --primary-foreground: 210 40% 98%;
-    --primary-hover: 226 72% 26%;
-
-    /* Secondary: Soft Slate-Blue Pill Surface */
-    --secondary: 214 32% 94%;
-    --secondary-foreground: 222 47% 18%;
-
-    /* Muted: Subtle Dividers & Labels */
-    --muted: 210 25% 94%;
-    --muted-foreground: 215 16% 47%;
-
-    /* Accent: Warm Amber (Service/Ratings) */
-    --accent: 38 92% 50%;
-    --accent-foreground: 0 0% 100%;
-
-    /* Semantic States */
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 210 40% 98%;
-
-    --warning: 38 92% 45%;
-    --warning-foreground: 0 0% 100%;
-
-    --success: 152 69% 36%;
+    --popover-foreground: 162 50% 9%;
+    --primary: 165 76% 18%;
+    --primary-foreground: 0 0% 100%;
+    --primary-hover: 165 79% 13%;
+    --secondary: 150 18% 90%;
+    --secondary-foreground: 162 50% 12%;
+    --muted: 150 16% 92%;
+    --muted-foreground: 160 14% 34%;
+    --accent: 41 100% 55%;
+    --accent-foreground: 162 50% 9%;
+    --destructive: 341 70% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --warning: 41 100% 55%;
+    --warning-foreground: 162 50% 9%;
+    --success: 162 72% 26%;
     --success-foreground: 0 0% 100%;
-
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
-
-    /* Borders & Inputs */
-    --border: 214 24% 90%;
-    --input: 214 24% 90%;
-    --ring: 226 68% 34%;
-
-    /* Border Radius tokens - smooth rounded cards and pills */
-    --radius: 0.875rem;
+    --info: 197 48% 87%;
+    --info-foreground: 162 50% 9%;
+    --border: 150 14% 84%;
+    --input: 150 12% 76%;
+    --ring: 165 76% 18%;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 98%;
-
-    --card: 222 47% 10%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 47% 10%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 10%;
-    --primary-hover: 217 91% 68%;
-
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-
-    --accent: 38 92% 50%;
-    --accent-foreground: 222 47% 10%;
-
-    --destructive: 0 63% 45%;
-    --destructive-foreground: 210 40% 98%;
-
-    --warning: 38 92% 50%;
-    --warning-foreground: 222 47% 10%;
-
-    --success: 152 69% 40%;
-    --success-foreground: 0 0% 100%;
-
-    --info: 217 91% 60%;
-    --info-foreground: 0 0% 100%;
-
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 217 91% 60%;
+    color-scheme: dark;
+    --background: 164 52% 7%;
+    --foreground: 140 22% 94%;
+    --card: 163 44% 11%;
+    --card-foreground: 140 22% 94%;
+    --popover: 163 42% 13%;
+    --popover-foreground: 140 22% 94%;
+    --primary: 41 100% 55%;
+    --primary-foreground: 162 50% 9%;
+    --primary-hover: 41 100% 64%;
+    --secondary: 162 34% 18%;
+    --secondary-foreground: 140 22% 94%;
+    --muted: 162 34% 16%;
+    --muted-foreground: 150 14% 70%;
+    --accent: 41 100% 55%;
+    --accent-foreground: 162 50% 9%;
+    --destructive: 341 78% 62%;
+    --destructive-foreground: 162 60% 6%;
+    --warning: 41 100% 55%;
+    --warning-foreground: 162 50% 9%;
+    --success: 158 55% 52%;
+    --success-foreground: 162 60% 6%;
+    --info: 197 34% 26%;
+    --info-foreground: 197 48% 92%;
+    --border: 162 28% 20%;
+    --input: 162 24% 28%;
+    --ring: 41 100% 55%;
   }
-}
 
-html {
-  /* Anchor targets clear the sticky header when jumped to */
-  scroll-padding-top: 5rem;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto !important;
-  }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
 
   html {
-    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* Zoom is locked by product decision; see components/layout/zoom-lock.tsx */
+    touch-action: pan-x pan-y;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
-    @apply bg-background text-foreground antialiased min-h-screen flex flex-col font-sans;
-    font-feature-settings: "rlig" 1, "calt" 1;
-    touch-action: manipulation;
+    @apply flex min-h-screen flex-col bg-background font-sans text-base text-foreground antialiased;
+    touch-action: pan-x pan-y;
     -webkit-tap-highlight-color: transparent;
   }
 
-  /* iOS Safari: keep font-size >= 16px on focus so the page never zoom-jumps */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* iOS Safari zooms the page when a focused field is smaller than 16px */
   @supports (-webkit-touch-callout: none) {
     input,
     select,
     textarea {
-      font-size: 16px;
+      font-size: 16px !important;
     }
   }
 
-  /* Accessible focus indicators */
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 
-  /* Ensure interactive touch targets adhere to 44px minimum for mobile ergonomics */
-  button, 
-  a, 
-  input, 
-  select, 
-  textarea {
-    touch-action: manipulation;
+  ::selection {
+    background: #ffb619;
+    color: #0c241d;
   }
 }
 
-/* Mobile nav dropdown drop-in (tailwindcss-animate is not installed) */
-@keyframes menu-drop {
-  0% {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.animate-menu-drop {
-  animation: menu-drop 0.18s ease-out both;
-}
-
-/* Accessible utility for screen readers */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
-}
-
-/* KaamSetu display type — used for hero + section titles */
-.font-display {
-  font-family: var(--font-display), var(--font-sans), system-ui, sans-serif;
-  font-optical-sizing: auto;
-}
-
-.numeric {
-  font-variant-numeric: tabular-nums;
-}
-
-/* Amber marker-stroke — tradespeople mark their completed work.
-   Draws once on load via scaleX; hands off to a static stroke. */
-@keyframes marker-draw {
-  0% {
-    transform: scaleX(0);
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    transform: scaleX(1);
-  }
-}
-
-.marker-stroke {
-  position: relative;
-  white-space: nowrap;
-  /* Contain the negative-z stroke within this span's stacking context,
-     otherwise it paints behind body's opaque background and vanishes. */
-  isolation: isolate;
-}
-
-.marker-stroke::after {
-  content: "";
-  position: absolute;
-  left: -0.08em;
-  right: -0.08em;
-  bottom: -0.08em;
-  height: 0.16em;
-  border-radius: 9999px;
-  background: hsl(38 92% 50%);
-  transform-origin: left center;
-  animation: marker-draw 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.9s backwards;
-  z-index: -1;
-}
-
-/* KaamSetu Specific Design Utilities */
-.hero-navy-card {
-  background: linear-gradient(135deg, #162044 0%, #1e2e6b 60%, #172454 100%);
-  color: #ffffff;
-}
-
-.hero-navy-card-hover {
-  transition: all 0.2s ease-in-out;
-}
-.hero-navy-card-hover:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 28px -6px rgba(22, 32, 68, 0.25);
-}
-
-.kaamsetu-card-shadow {
-  box-shadow: 0 2px 14px -2px rgba(15, 23, 42, 0.05), 0 1px 3px 0 rgba(15, 23, 42, 0.03);
-}
-
-.kaamsetu-tab {
-  background-color: #f1f5f9;
-  border-radius: 8px;
-}
-
-/* Portfolio Animation Utilities */
-@keyframes marquee {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-.animate-marquee {
-  animation: marquee 30s linear infinite;
-}
-
-@keyframes scroll-left {
-  0% {
-    transform: translateX(0);
-  }
-  100% {
-    transform: translateX(-50%);
-  }
-}
-
-@keyframes scroll-right {
-  0% {
-    transform: translateX(-50%);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-.animate-scroll-left {
-  animation: scroll-left 25s linear infinite;
-}
-
-.animate-scroll-right {
-  animation: scroll-right 25s linear infinite;
-}
-
-.scrollbar-hide {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
-
-@keyframes gradient-shift {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-/* Kept for potential accent use, re-tuned to brand navy→amber */
-.ai-gradient-word {
-  background: linear-gradient(135deg, #162044 0%, #203eec 55%, #f59e0b 100%);
-  background-size: 300% 300%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-shift 3s ease infinite;
-}
-
-@keyframes word-reveal {
-  0% {
-    filter: blur(40px);
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  50% {
-    filter: blur(20px);
-    opacity: 0.6;
-    transform: translateY(6px);
-  }
-  100% {
-    filter: blur(0px);
-    opacity: 1;
-    transform: translateY(0px);
-  }
-}
-
-.hero-word {
-  display: inline-block;
-  /* `both` keeps words at keyframe-0 (invisible) during their reveal delay */
-  animation: word-reveal 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
-  will-change: transform, opacity, filter;
-}
-
-@keyframes section-title-reveal {
-  0% {
-    filter: blur(30px);
-    opacity: 0;
-    transform: translateY(20px);
-  }
-  100% {
-    filter: blur(0px);
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.section-title-animate {
-  animation: section-title-reveal 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes orb-rotate {
-  0% {
-    transform: rotate(0deg);
-    filter: hue-rotate(0deg) brightness(1.05);
-  }
-  25% {
-    filter: hue-rotate(60deg) brightness(1.15);
-  }
-  50% {
-    filter: hue-rotate(180deg) brightness(1.05);
-  }
-  75% {
-    filter: hue-rotate(240deg) brightness(1.15);
-  }
-  100% {
-    transform: rotate(360deg);
-    filter: hue-rotate(360deg) brightness(1.05);
-  }
-}
-
-.animate-orb-rotate {
-  animation: orb-rotate 22s linear infinite;
-}
-
-/* On phones the orb costs real battery/CPU — hue-rotate re-filters a huge
-   bitmap every frame, so keep only the slow rotate there. */
-@media (max-width: 767px), (prefers-reduced-motion: reduce) {
-  .animate-orb-rotate {
-    animation-name: orb-rotate-cheap;
-  }
-}
-
-@keyframes orb-rotate-cheap {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.bottom-gradient-bar {
-  position: fixed;
-  top: 64px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    hsl(226 68% 34%) 0%,
-    hsl(217 91% 60%) 35%,
-    hsl(38 92% 50%) 70%,
-    hsl(226 68% 34%) 100%
-  );
-  background-size: 200% 100%;
-  filter: blur(2px);
-  z-index: 40;
-  pointer-events: none;
-  animation: gradient-flow 3s linear infinite;
-}
-
-@media (min-width: 1024px) {
-  .bottom-gradient-bar {
-    top: 68px;
-  }
-}
-
-@keyframes gradient-flow {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-marquee,
-  .animate-scroll-left,
-  .animate-scroll-right,
-  .animate-orb-rotate,
-  .hero-word,
-  .section-title-animate,
-  .marker-stroke::after {
-    animation: none !important;
-    transform: none !important;
-    filter: none !important;
-    opacity: 1 !important;
+@layer components {
+  /* Anek's width axis, expanded and heavy: the voice of every title and number. */
+  .font-display {
+    font-stretch: 125%;
+    font-variation-settings: "wdth" 125;
+    font-weight: 750;
+    letter-spacing: -0.035em;
+    line-height: 0.98;
   }
 
-  .marker-stroke::after {
-    transform: scaleX(1) !important;
-    opacity: 1 !important;
+  .skeleton {
+    @apply rounded-xl bg-muted;
+    animation: skeleton 1.4s ease-in-out infinite alternate;
   }
-}
 
-/* Safe-area helpers — need `viewportFit=cover` (set in root layout).
-   Home-indicator phones: fixed UI must clear the gesture bar. */
-@supports (padding: env(safe-area-inset-bottom)) {
+  .scrollbar-hide {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -468,3 +153,52 @@ html {
   }
 }
 
+@keyframes skeleton {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+@layer components {
+  /* Range input with a fat, grabbable knob. The component sets --fill to show the chosen part. */
+  .paint-range {
+    @apply block h-11 w-full cursor-pointer appearance-none rounded-full;
+    background: linear-gradient(to right, #0c241d var(--fill, 0%), rgb(12 36 29 / 0.18) var(--fill, 0%)) center / 100% 8px no-repeat;
+  }
+  .paint-range::-webkit-slider-thumb {
+    appearance: none;
+    height: 34px;
+    width: 34px;
+    border-radius: 999px;
+    background: #d9265f;
+    border: 5px solid #fff;
+    cursor: grab;
+  }
+  .paint-range::-moz-range-thumb {
+    height: 26px;
+    width: 26px;
+    border-radius: 999px;
+    background: #d9265f;
+    border: 5px solid #fff;
+    cursor: grab;
+  }
+}

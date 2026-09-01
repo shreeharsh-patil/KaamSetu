@@ -24,7 +24,7 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(
         {...props}
       >
         <div
-          className="h-full w-full flex-1 bg-primary transition-all duration-300 ease-in-out"
+          className="h-full w-full flex-1 bg-primary transition-transform duration-500 ease-settle"
           style={{ transform: `translateX(-${100 - percentage}%)` }}
         />
       </div>

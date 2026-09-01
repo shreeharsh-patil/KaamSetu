@@ -30,6 +30,7 @@ export interface IJobDocument extends Document {
   estimatedPrice?: number | null;
   status: string;
   assignedWorkerId?: Types.ObjectId | null;
+  preferredWorkerId?: Types.ObjectId | null;
   images: JobImage[];
   matchingExpiresAt?: Date | null;
   createdAt: Date;
@@ -117,6 +118,11 @@ const jobSchema = new Schema(
       ref: 'User',
       default: null,
     },
+    preferredWorkerId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     matchingExpiresAt: {
       type: Date,
       default: null,
@@ -171,6 +177,7 @@ export function toJobEntity(doc: IJobDocument): IJobEntity {
     estimatedPrice: doc.estimatedPrice ?? null,
     status: doc.status as JobStatus,
     assignedWorkerId: doc.assignedWorkerId ? doc.assignedWorkerId.toString() : null,
+    preferredWorkerId: doc.preferredWorkerId ? doc.preferredWorkerId.toString() : null,
     images: (doc.images || []).map((img) => ({
       key: img.key,
       width: img.width ?? undefined,

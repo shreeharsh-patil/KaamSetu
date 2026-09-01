@@ -1,7 +1,6 @@
 "use client";
 
-import { MapPin, Shield } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { MapPin } from "@/components/icons";
 
 export interface ServiceRadiusMapProps {
   radiusKm: number;
@@ -12,61 +11,46 @@ export interface ServiceRadiusMapProps {
 
 const RADIUS_OPTIONS = [2, 5, 10, 15, 25];
 
+/** A diagram of reach, not a map: the ring grows with the chosen distance. */
 export function ServiceRadiusMap({
   radiusKm,
   onRadiusChange,
-  centerLocality = "Selected Base Location",
+  centerLocality = "your base",
   className = "",
 }: ServiceRadiusMapProps) {
+  const size = 30 + (Math.min(radiusKm, 25) / 25) * 70;
+
   return (
     <div className={`space-y-4 ${className}`}>
-      {/* Visual Radius Simulation Canvas */}
-      <div className="relative w-full aspect-video rounded-2xl bg-slate-900 border border-border/50 overflow-hidden flex items-center justify-center p-6 text-white shadow-inner">
-        {/* Concentric rings */}
-        <div className="absolute inset-0 flex items-center justify-center opacity-20 pointer-events-none">
-          <div className="w-72 h-72 rounded-full border border-primary animate-pulse" />
-          <div className="w-48 h-48 rounded-full border border-primary/60" />
-          <div className="w-24 h-24 rounded-full border border-primary/80" />
+      <div className="rounded-3xl bg-sky p-5 text-ink">
+        <div aria-hidden className="relative mx-auto flex aspect-square w-44 items-center justify-center">
+          <div
+            className="flex items-center justify-center rounded-full border-2 border-ink bg-white/60 transition-transform duration-300"
+            style={{ width: "100%", height: "100%", transform: `scale(${size / 100})` }}
+          />
+          <MapPin className="absolute h-8 w-8" />
         </div>
-
-        {/* Center pin */}
-        <div className="relative z-10 text-center space-y-1">
-          <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center mx-auto text-primary-foreground shadow-lg">
-            <MapPin className="h-5 w-5" />
-          </div>
-          <span className="font-bold text-xs block text-white drop-shadow">
-            {centerLocality}
-          </span>
-          <Badge variant="outline" className="bg-black/60 text-white border-white/20 text-[10px]">
-            {radiusKm} km Service Radius
-          </Badge>
-        </div>
-
-        <div className="absolute bottom-2 right-2 text-[10px] text-white/50 flex items-center gap-1">
-          <Shield className="h-3 w-3" /> Broadcast Coverage
-        </div>
+        <p className="mt-3 text-center font-bold">
+          Up to {radiusKm} km from {centerLocality}
+        </p>
       </div>
 
-      {/* Radius Selector Pills */}
       {onRadiusChange && (
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Select Operating Radius:</label>
-          <div className="grid grid-cols-5 gap-2">
-            {RADIUS_OPTIONS.map((km) => (
-              <button
-                key={km}
-                type="button"
-                onClick={() => onRadiusChange(km)}
-                className={`py-2 px-1 text-center rounded-xl text-xs font-bold transition-all border ${
-                  radiusKm === km
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-muted/40 border-border hover:bg-muted text-foreground"
-                }`}
-              >
-                {km} km
-              </button>
-            ))}
-          </div>
+        <div role="radiogroup" aria-label="How far you will travel" className="grid grid-cols-5 gap-2">
+          {RADIUS_OPTIONS.map((km) => (
+            <button
+              key={km}
+              type="button"
+              role="radio"
+              aria-checked={radiusKm === km}
+              onClick={() => onRadiusChange(km)}
+              className={`min-h-11 rounded-full text-sm font-bold ${
+                radiusKm === km ? "bg-primary text-primary-foreground" : "bg-secondary"
+              }`}
+            >
+              {km} km
+            </button>
+          ))}
         </div>
       )}
     </div>

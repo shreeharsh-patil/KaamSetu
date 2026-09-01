@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/api/client";
 import { API_ENDPOINTS } from "@/lib/api/endpoints";
 import { mapApiJobToView, mapApiOfferToView } from "./mappers";
-import type { ApiJobOfferView, ApiJobView, CreateJobApiRequest, Job, JobOffer, ServiceCategory, ServiceSkill, JobMatchingStatusDto } from "./types";
+import type { ApiJobOfferView, ApiJobView, CreateJobApiRequest, Job, JobOffer, ServiceCategory, ServiceSkill, JobMatchingStatusDto, JobEvent, JobReview } from "./types";
 export type { JobMatchingStatusDto };
 
 interface JobsResponse { jobs: ApiJobView[]; nextCursor: string | null; hasMore: boolean }
@@ -22,6 +22,27 @@ export const jobsApi = {
   getJobs: async (params?: { status?: string }): Promise<Job[]> => {
     const response = await apiClient.get<JobsResponse>(API_ENDPOINTS.JOBS.LIST, { params });
     return response.jobs.map(mapApiJobToView);
+  },
+  /** Every job of the signed-in user, newest first, following the cursor. */
+  getAllJobs: async (): Promise<Job[]> => {
+    const all: Job[] = [];
+    let cursor: string | undefined;
+    // 20 pages of 50 is a safety stop, far beyond a real history.
+    for (let page = 0; page < 20; page += 1) {
+      const response = await apiClient.get<JobsResponse>(API_ENDPOINTS.JOBS.LIST, { params: { limit: 50, cursor } });
+      all.push(...response.jobs.map(mapApiJobToView));
+      if (!response.hasMore || !response.nextCursor) break;
+      cursor = response.nextCursor;
+    }
+    return all;
+  },
+  getJobEvents: async (id: string): Promise<JobEvent[]> => {
+    const response = await apiClient.get<{ events: JobEvent[] }>(API_ENDPOINTS.JOBS.EVENTS(id));
+    return response.events;
+  },
+  getJobReviews: async (id: string): Promise<JobReview[]> => {
+    const response = await apiClient.get<{ items: JobReview[] }>(`/reviews/jobs/${id}`);
+    return response.items;
   },
   getJobById: async (id: string): Promise<Job> => {
     const response = await apiClient.get<JobResponse>(API_ENDPOINTS.JOBS.DETAIL(id));

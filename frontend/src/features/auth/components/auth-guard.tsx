@@ -26,8 +26,9 @@ export function AuthGuard({
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      const redirectUrl = `${fallbackUrl}?redirect=${encodeURIComponent(pathname)}`;
-      router.push(redirectUrl);
+      // Keep the query: a booking link carries the trade and the worker in it.
+      const back = pathname + window.location.search;
+      router.replace(`${fallbackUrl}?redirect=${encodeURIComponent(back)}`);
     }
   }, [isLoading, isAuthenticated, router, pathname, fallbackUrl]);
 
@@ -44,8 +45,7 @@ export function AuthGuard({
     return (
       <div className="py-12">
         <ForbiddenState
-          title="Role Access Restricted"
-          description={`Your account is registered as ${user?.role || "user"}. This section requires ${permittedRoles.join(" or ")} access.`}
+          description={`You are signed in as a ${(user?.role || "user").toLowerCase()}. This page is for ${permittedRoles.join(" or ").toLowerCase()} accounts.`}
           requiredRole={permittedRoles.join(" or ")}
           currentRole={user?.role}
           onLogout={logout}

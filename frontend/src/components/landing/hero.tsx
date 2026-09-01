@@ -1,229 +1,180 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-  Search,
-  CheckCircle2,
-} from "lucide-react";
+import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
+import { Button } from "@/components/ui/button";
+import { Mic, Pause, Play } from "@/components/icons";
+import { ToolArt, TRADES, type Trade } from "@/components/three/tool-art";
+import { cn } from "@/lib/utils";
+import { FIELDS } from "./fields";
 
-interface HeroProps {
-  onSearch?: (query: string) => void;
-}
+const ToolStage = dynamic(() => import("@/components/three/tool-stage").then((m) => m.ToolStage), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-full items-center justify-center">
+      <ToolArt trade="plumbing" priority sizes="640px" className="h-[76%] w-[76%]" />
+    </div>
+  ),
+});
 
-/** One word of the headline, revealed on load. */
-function RevealWord({
-  word,
-  delay,
-  className = "",
-}: {
-  word: string;
-  delay: number;
-  className?: string;
-}) {
-  return (
-    <span
-      className={`hero-word ${className}`}
-      style={{ animationDelay: `${delay}s`, marginRight: "0.24em" }}
-    >
-      {word}
-    </span>
-  );
-}
+const TURN_MS = 4800;
 
-export function Hero({ onSearch }: HeroProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [opacity, setOpacity] = useState(0);
-  const [isDesktop, setIsDesktop] = useState(false);
+export function Hero() {
+  const [trade, setTrade] = useState<Trade>("plumbing");
+  const [settled, setSettled] = useState<Trade>("plumbing");
+  const [playing, setPlaying] = useState(true);
+  const section = useRef<HTMLElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  const inView = useInView(section, { amount: 0.4 });
+  const reduced = useReducedMotion();
+  const field = FIELDS[trade];
+  const auto = playing && inView && !reduced;
 
   useEffect(() => {
-    // matchMedia instead of a resize listener: fires only when the breakpoint
-    // actually flips, not on every pixel of a mobile browser chrome resize.
-    const desktopQuery = window.matchMedia("(min-width: 768px)");
-    const onDesktopChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    setIsDesktop(desktopQuery.matches);
-    desktopQuery.addEventListener("change", onDesktopChange);
+    if (!auto) return;
+    const timer = setTimeout(() => {
+      setTrade((t) => TRADES[(TRADES.indexOf(t) + 1) % TRADES.length]!);
+    }, TURN_MS);
+    return () => clearTimeout(timer);
+  }, [auto, trade]);
 
-    // rAF-throttle scroll so we update opacity at most once per frame.
-    let rafId = 0;
-    const handleScroll = () => {
-      if (rafId) return;
-      rafId = requestAnimationFrame(() => {
-        rafId = 0;
-        setOpacity(Math.min(1, window.scrollY / 450));
-      });
-    };
+  // The header sits on this field, so it borrows the field's text colour.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--field-fg", field.foreground);
+    root.setProperty("--field-nut", field.nut);
+  }, [field.foreground, field.nut]);
 
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", handleScroll);
-      desktopQuery.removeEventListener("change", onDesktopChange);
-    };
+  // Keep the chosen tool in sight on narrow screens without moving the page.
+  useEffect(() => {
+    const el = strip.current;
+    const item = el?.querySelector<HTMLElement>(`[data-trade="${trade}"]`);
+    if (el && item) el.scrollTo({ left: item.offsetLeft - el.clientWidth / 2 + item.clientWidth / 2, behavior: "smooth" });
+  }, [trade]);
+
+  const pick = useCallback((t: Trade) => {
+    setPlaying(false);
+    setTrade(t);
   }, []);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (onSearch) {
-      onSearch(searchQuery);
-    }
-  };
-
   return (
-    <section className="relative overflow-hidden pt-8 md:pt-12 pb-16 md:pb-24">
-      {/* 3D orb asset, tinted into the brand's navy/indigo family.
-          `sizes` keeps phones from downloading the desktop-size PNG. */}
-      <div className="absolute -right-32 md:-right-48 top-6 md:top-8 w-[440px] h-[440px] md:w-[680px] md:h-[680px] pointer-events-none animate-orb-rotate -z-10 scale-110 opacity-70">
-        <Image
-          src="/images/orb.png"
-          alt=""
-          width={680}
-          height={680}
-          sizes="(max-width: 767px) 440px, 680px"
-          quality={75}
-          className="w-full h-full object-contain orb-brand"
-          priority
-        />
-      </div>
+    <section
+      ref={section}
+      aria-label="Find a worker"
+      className="relative -mt-[72px] flex h-[100svh] max-h-[1100px] min-h-[640px] flex-col overflow-hidden"
+      style={{ backgroundColor: FIELDS[settled].background, color: field.foreground }}
+    >
+      {/* Paint floods out from behind the tool. */}
+      <motion.div
+        key={trade}
+        aria-hidden
+        className="absolute inset-0"
+        style={{ backgroundColor: field.background }}
+        initial={reduced || trade === settled ? false : { clipPath: "circle(0% at 72% 46%)" }}
+        animate={{ clipPath: "circle(145% at 72% 46%)" }}
+        transition={{ duration: 0.85, ease: [0.3, 0.7, 0.2, 1] }}
+        onAnimationComplete={() => setSettled(trade)}
+      />
 
-      {/* Ambient background blur blobs */}
-      <div className="absolute top-1/4 -left-48 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="absolute bottom-10 right-1/4 w-80 h-80 bg-purple-500/10 rounded-full blur-3xl pointer-events-none -z-10" />
+      <div className="relative mx-auto flex w-full max-w-[1560px] flex-1 flex-col px-5 pt-[72px] sm:px-8 lg:px-12">
+        <div className="absolute inset-x-0 top-[64px] z-10 h-[46%] lg:inset-x-auto lg:right-[-3%] lg:top-[60px] lg:h-[calc(100%-72px)] lg:w-[55%]">
+          <ToolStage trade={trade} className="h-full" />
+        </div>
 
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 w-full">
-        <div className="max-w-4xl">
-
-
-          {/* Headline — one promise, one stroke. The amber marker line draws
-              once beneath "Skilled hands", the way tradespeople mark work. */}
-          <h1 className="font-display text-4xl leading-[1.08] sm:text-6xl sm:leading-[1.04] lg:text-7xl xl:text-[84px] font-semibold tracking-tight text-foreground">
-            <span className="marker-stroke">
-              <RevealWord word="Skilled" delay={0} />
-              <RevealWord word="hands" delay={0.06} />
-            </span>
-            <RevealWord word="at" delay={0.12} />
-            <RevealWord word="your" delay={0.18} />
-            <RevealWord word="doorstep," delay={0.24} />
-            <RevealWord word="fast" delay={0.3} />
-            <RevealWord word="and" delay={0.36} />
-            <RevealWord word="verified." delay={0.42} />
+        <div className="pointer-events-none relative z-20 mt-auto pb-5 lg:mb-auto lg:pb-0 lg:pt-4">
+          <h1 className="font-display text-[16vw] sm:text-[clamp(3.6rem,min(10.2vw,21vh),11.5rem)] leading-[0.86]">
+            <span className="sr-only">KaamSetu finds skilled local workers. </span>
+            {field.problem.map((line, i) => (
+              <span key={i} className="relative -mb-[0.08em] block overflow-hidden pb-[0.16em]">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={line}
+                    className="inline-block whitespace-nowrap"
+                    initial={{ y: "105%" }}
+                    animate={{ y: 0 }}
+                    exit={{ y: "-105%" }}
+                    transition={{ type: "spring", stiffness: 170, damping: 24, delay: i * 0.06 }}
+                  >
+                    {line}
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+            ))}
           </h1>
-
-          <p className="mt-6 max-w-xl leading-relaxed text-base sm:text-lg text-muted-foreground">
-            Post your requirement, get matched with verified local tradespeople,
-            and approve payment only when the job is completed to your satisfaction.
+          <p className="mt-3 max-w-[30ch] text-lg leading-snug sm:text-xl lg:mt-5 lg:text-2xl">
+            Tell us once. Skilled workers near you hear about it, and one comes over.
           </p>
-
-          {/* Interactive Search Bar */}
-          <form
-            onSubmit={handleSearchSubmit}
-            className="mt-8 flex flex-col sm:flex-row items-center gap-3 p-2 bg-card/80 backdrop-blur-md rounded-2xl border border-border shadow-sm max-w-xl"
-          >
-            <div className="flex items-center gap-3 px-3 py-2 w-full min-w-0">
-              <Search className="w-5 h-5 text-muted-foreground shrink-0" />
-              <input
-                type="text"
-                // 16px on phones: smaller inputs make iOS Safari zoom the page
-                inputMode="text"
-                placeholder="What help do you need? (e.g. MCB tripping, leaking pipe)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-w-0 bg-transparent text-[16px] sm:text-base outline-none text-foreground placeholder:text-muted-foreground"
-              />
-            </div>
-            <Link
-              href={searchQuery ? `/customer/jobs/new?query=${encodeURIComponent(searchQuery)}` : "/customer/jobs/new"}
-              className="w-full sm:w-auto px-6 py-3 rounded-xl text-sm font-semibold text-primary-foreground bg-primary hover:bg-primary/90 shrink-0 text-center transition-colors shadow-xs whitespace-nowrap"
+          <div className="pointer-events-auto mt-5 flex flex-wrap items-center gap-2 sm:gap-3 lg:mt-7">
+            <Button
+              asChild
+              size="lg"
+              className={cn(
+                "px-6 text-base sm:px-8 sm:text-lg",
+                field.foreground === "#FFFFFF" ? "bg-white text-ink hover:bg-marigold" : "bg-ink text-white hover:bg-enamel"
+              )}
             >
-              Find Pro
-            </Link>
-          </form>
-
-          {/* Primary & Secondary Dual CTAs */}
-          <div className="flex flex-wrap items-center gap-4 mt-8">
+              <Link href={`/customer/jobs/new?category=${trade}`}>{field.cta}</Link>
+            </Button>
             <Link
-              href="/customer/jobs/new"
-              className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 sm:py-4 text-sm sm:text-base font-semibold text-primary-foreground bg-primary hover:bg-primary/90 rounded-xl shadow-xs transition-colors whitespace-nowrap group"
+              href="/voice-ai"
+              className="inline-flex h-14 items-center gap-2 rounded-full border-2 px-4 text-base font-semibold sm:px-6 sm:text-lg"
+              style={{ borderColor: "color-mix(in srgb, currentColor 30%, transparent)" }}
             >
-              Post a Job in 60s
-              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-
-            <Link
-              href="/worker"
-              className="inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 sm:py-4 text-sm sm:text-base font-semibold rounded-xl border border-border hover:bg-secondary transition-colors text-foreground whitespace-nowrap"
-            >
-              Join as Worker &amp; Earn
+              <Mic className="h-5 w-5" />
+              Say it instead
             </Link>
           </div>
         </div>
       </div>
 
-      {/* Interactive Platform Live Snapshot with parallax reveal */}
-      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 md:px-8 lg:px-10 mt-10 md:mt-14">
+      <div className="relative z-20 mx-auto flex w-full max-w-[1560px] items-center gap-2 pb-4 lg:px-8">
         <div
-          className="relative rounded-2xl md:rounded-3xl border border-border bg-card/60 backdrop-blur-xl overflow-hidden shadow-2xl transition-all duration-300"
-          style={{
-            opacity: isDesktop ? Math.max(0.65, opacity) : 1,
-            transform: isDesktop ? `translateY(${(1 - Math.max(0.65, opacity)) * 20}px)` : "none",
-          }}
+          ref={strip}
+          role="group"
+          aria-label="Choose a trade"
+          className="scrollbar-hide relative flex min-w-0 flex-1 gap-1 overflow-x-auto px-4 lg:justify-between"
         >
-          {/* Showcase Content */}
-          <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border">
-            {/* Stat 1 */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div className="p-3 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-                <Zap className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="font-display text-2xl font-bold">Fast Match</div>
-                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mt-0.5">
-                  Proximity Dispatch
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  Geospatial matching alerts available verified technicians nearest to your location.
-                </p>
-              </div>
-            </div>
-
-            {/* Stat 2 */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div className="p-3 rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shrink-0">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="font-display text-2xl font-bold">Verified ID</div>
-                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mt-0.5">
-                  Identity &amp; Skills Verified
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  Every technician undergoes government ID verification and skill evaluation before taking jobs.
-                </p>
-              </div>
-            </div>
-
-            {/* Stat 3 */}
-            <div className="p-5 sm:p-6 flex items-start gap-4">
-              <div className="p-3 rounded-2xl bg-purple-500/10 text-purple-600 dark:text-purple-400 shrink-0">
-                <CheckCircle2 className="w-6 h-6" />
-              </div>
-              <div>
-                <div className="font-display text-2xl font-bold">Secure OTP</div>
-                <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mt-0.5">
-                  Authorized Payment Release
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  Payment is authorized and ledger-recorded only after you share the completion OTP.
-                </p>
-              </div>
-            </div>
-          </div>
+          {TRADES.map((t) => {
+            const on = t === trade;
+            return (
+              <button
+                key={t}
+                type="button"
+                data-trade={t}
+                aria-pressed={on}
+                onClick={() => pick(t)}
+                className="relative flex shrink-0 flex-col items-center rounded-2xl px-3 pb-2 pt-1 text-sm font-semibold focus-visible:ring-current focus-visible:ring-offset-0"
+              >
+                {on && (
+                  <motion.span
+                    layoutId="hero-trade"
+                    className="absolute inset-0 rounded-2xl"
+                    style={{ backgroundColor: "color-mix(in srgb, currentColor 13%, transparent)" }}
+                  />
+                )}
+                <ToolArt
+                  trade={t}
+                  sizes="72px"
+                  className={cn("relative h-14 w-14 transition-transform duration-300 ease-settle lg:h-16 lg:w-16", on && "-translate-y-1 scale-110")}
+                />
+                <span className="relative whitespace-nowrap">{FIELDS[t].label}</span>
+              </button>
+            );
+          })}
         </div>
+        {!reduced && (
+          <button
+            type="button"
+            onClick={() => setPlaying((p) => !p)}
+            aria-label={playing ? "Stop changing trades" : "Keep changing trades"}
+            className="mr-4 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full focus-visible:ring-current sm:flex"
+            style={{ backgroundColor: "color-mix(in srgb, currentColor 13%, transparent)" }}
+          >
+            {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
+          </button>
+        )}
       </div>
     </section>
   );

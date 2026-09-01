@@ -1,14 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 52" fill="none">
-  <!-- Brand Squircle Icon (Matches Navbar Button & Escrow Badge) -->
-  <rect x="2" y="4" width="44" height="44" rx="12" fill="#2563EB"/>
-  
-  <!-- Stylized 'H' with Trade & Voice Wave Motif -->
-  <!-- Left Pillar / Wrench Head -->
-  <path d="M 16 16 L 16 36 M 13 18 L 19 18" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-  
-  <!-- Dynamic Acoustic Bridge -->
-  <path d="M 16 26 L 21 26 M 24 20 L 24 32 M 27 23 L 27 29 M 27 26 L 32 26" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round"/>
-  
-  <!-- Right Pillar -->
-  <path d="M 32 16 L 32 36" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#FFB619"/><g transform="translate(4.2 4.8) scale(.8)" stroke-linejoin="round"><path fill="#0B5240" stroke="#0B5240" stroke-width="2" d="M9 8H18V18.5L26.5 8H40V13.5H33.5L27.5 24L33.5 34.5H40V40H26.5L18 29.5V40H9Z"/><path fill="#D9265F" stroke="#D9265F" stroke-width="1.5" d="M43 24L40 29.196H34L31 24L34 18.804H40Z"/></g></svg>

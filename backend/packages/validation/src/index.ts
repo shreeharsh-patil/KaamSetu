@@ -213,6 +213,48 @@ export const patchWorkerMeSchema = z.object({
   portfolio: z.array(workerPortfolioItemSchema).max(20).optional(),
 });
 
+export const updateWorkerGoalSchema = z.object({
+  weeklyGoalPaise: z
+    .number()
+    .int('Weekly goal must be a whole number of paise')
+    .min(0, 'Weekly goal cannot be negative')
+    .max(100_000_000, 'Weekly goal is too high')
+    .nullable(),
+});
+export type UpdateWorkerGoalInputDto = z.infer<typeof updateWorkerGoalSchema>;
+
+// Public worker directory (query strings)
+const optionalQueryNumber = (schema: z.ZodNumber) =>
+  z.preprocess(
+    (value) => (value === undefined || value === '' ? undefined : Number(value)),
+    schema.optional()
+  );
+
+const queryFlag = z
+  .enum(['true', 'false'])
+  .optional()
+  .transform((value) => value === 'true');
+
+export const listDirectoryWorkersQuerySchema = z
+  .object({
+    category: z.string().trim().max(100).optional(),
+    q: z.string().trim().max(100).optional(),
+    lat: optionalQueryNumber(latitudeSchema),
+    lng: optionalQueryNumber(longitudeSchema),
+    radiusKm: optionalQueryNumber(z.number().positive().max(100)),
+    minRating: optionalQueryNumber(z.number().min(0).max(5)),
+    availableNow: queryFlag,
+    verifiedOnly: queryFlag,
+    sort: z.enum(['nearest', 'rating', 'jobs', 'rate']).optional(),
+    page: optionalQueryNumber(z.number().int().min(1).max(10_000)),
+    limit: optionalQueryNumber(z.number().int().min(1).max(50)),
+  })
+  .refine((query) => (query.lat === undefined) === (query.lng === undefined), {
+    message: 'lat and lng must be provided together',
+    path: ['lat'],
+  });
+export type ListDirectoryWorkersQueryDto = z.infer<typeof listDirectoryWorkersQuerySchema>;
+
 /** Complete, controlled CUSTOMER -> WORKER enrollment payload. */
 export const enrollWorkerSchema = z.object({
   displayName: z.string().min(2).max(100),
@@ -323,6 +365,8 @@ export const createJobSchema = z.object({
   estimatedPrice: z.number().positive().max(10_000_000).nullable().optional(),
   images: z.array(jobImageSchema).max(5).optional().default([]),
   publishImmediately: z.boolean().optional().default(false),
+  /** Worker profile id (or user id) to offer the job to first. Ineligible workers are skipped. */
+  preferredWorkerId: objectIdSchema.nullable().optional(),
 });
 
 export type CreateJobInputDto = z.infer<typeof createJobSchema>;

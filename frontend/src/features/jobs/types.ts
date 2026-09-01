@@ -28,6 +28,8 @@ export interface JobCreationFormState {
   longitude?: number;
   images: JobImage[];
   estimatedPrice?: number;
+  /** Worker USER id. That worker is offered the job before anyone else. */
+  preferredWorkerId?: string;
 }
 
 export interface CreateJobApiRequest {
@@ -43,9 +45,11 @@ export interface CreateJobApiRequest {
   estimatedPrice?: number;
   images: JobImage[];
   publishImmediately: boolean;
+  preferredWorkerId?: string;
 }
 
-export interface ApiJobView extends Omit<CreateJobApiRequest, "publishImmediately"> {
+export interface ApiJobView extends Omit<CreateJobApiRequest, "publishImmediately" | "preferredWorkerId"> {
+  preferredWorkerId?: string | null;
   id: string;
   customerId: string;
   assignedWorkerId?: string | null;
@@ -68,6 +72,7 @@ export interface Job {
   customer: { id: string; name: string; phone?: string };
   worker?: { id: string; name: string; phone?: string; avatarUrl?: string; rating: number; totalReviews: number; skills: string[]; isVerified: boolean };
   category: string;
+  categorySlug?: string;
   title: string;
   description: string;
   urgency: JobUrgency;
@@ -76,6 +81,8 @@ export interface Job {
   images: JobImage[];
   status: JobStatus;
   estimatedPrice?: number;
+  /** Worker USER id the customer asked for, if any. */
+  preferredWorkerId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,4 +116,25 @@ export interface JobMatchingStatusDto {
     maxWaves: number;
   };
   outcomeReason: string | null;
+}
+
+export interface JobEvent {
+  id: string;
+  jobId: string;
+  actorId: string;
+  actorRole?: string;
+  eventType: string;
+  previousState: JobStatus | null;
+  newState: JobStatus | null;
+  reason?: string;
+  metadata?: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface JobReview {
+  id: string;
+  reviewerId: string;
+  rating: number;
+  comment?: string | null;
+  createdAt: string;
 }

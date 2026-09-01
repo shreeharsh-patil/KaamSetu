@@ -1,233 +1,105 @@
 "use client";
 
-import {
-  User as UserIcon,
-  Phone,
-  Mail,
-  Globe,
-  Calendar,
-  ShieldCheck,
-  ChevronRight,
-  MapPin,
-  CreditCard,
-  LogOut,
-  Edit3,
-} from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { PageHeader } from "@/components/layout/page-header";
-import { useAuth } from "@/features/auth/use-auth";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { LogOut, ShieldCheck } from "@/components/icons";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Panel, SectionHead } from "@/components/ui/panel";
+import { useAuth } from "@/features/auth/use-auth";
+import { customerApi, CUSTOMER_PROFILE_KEY } from "@/features/customer/api";
+import { SideRail } from "@/features/customer/components/home/side-rail";
+import { fullDate } from "@/features/jobs/format";
+
+const LANGUAGES: Record<string, string> = {
+  en: "English",
+  hi: "हिंदी",
+  mr: "मराठी",
+  kn: "ಕನ್ನಡ",
+  ta: "தமிழ்",
+  te: "తెలుగు",
+  bn: "বাংলা",
+  gu: "ગુજરાતી",
+};
 
 export default function CustomerProfilePage() {
   const { user, logout } = useAuth();
   const router = useRouter();
-
-  const handleLogout = async () => {
-    await logout();
-    router.push("/");
-  };
+  const profile = useQuery({ queryKey: CUSTOMER_PROFILE_KEY, queryFn: customerApi.me });
 
   if (!user) return null;
 
-  const memberSince = user.createdAt
-    ? new Date(user.createdAt).toLocaleDateString("en-IN", {
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-    : "—";
+  // The sign-in record falls back to the phone number when it has no name.
+  const realName = [profile.data?.fullName, profile.data?.displayName, user.fullName]
+    .map((value) => value?.trim())
+    .find((value) => value && !value.startsWith("+"));
+  const name = realName || "Add your name";
+  const language = user.preferredLanguage?.toLowerCase() ?? "en";
+  const details = [
+    ["Phone", user.phoneNumber],
+    ["Email", user.email || "Not added"],
+    ["Language", LANGUAGES[language.split("-")[0]!] ?? user.preferredLanguage],
+    ...(user.createdAt ? [["Joined", fullDate(user.createdAt)]] : []),
+  ];
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <PageHeader
-        title="My Profile"
-          subtitle="Manage your account details and preferences"
-        />
-
-        {/* Profile Header Card */}
-        <Card className="p-4 xs:p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-            {/* Avatar */}
-            <div className="relative">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-primary font-extrabold text-2xl border-3 border-primary/20">
-                {(user.fullName || user.phoneNumber).slice(0, 2).toUpperCase()}
-              </div>
-              {user.phoneVerified && (
-                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white border-2 border-background">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                </span>
-              )}
-            </div>
-
-            {/* Info */}
-            <div className="flex-1 text-center sm:text-left space-y-1.5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-bold text-foreground">
-                  {user.fullName || "Customer"}
-                </h2>
-                <Badge variant="default" className="text-[10px] py-0.5 px-2 font-bold uppercase w-fit mx-auto sm:mx-0">
-                  {user.role}
-                </Badge>
-                {user.phoneVerified && (
-                  <Badge variant="success" className="text-[10px] py-0.5 px-2 font-bold w-fit mx-auto sm:mx-0">
-                    Verified
-                  </Badge>
-                )}
-              </div>
-              <p className="text-sm text-muted-foreground font-mono">{user.phoneNumber}</p>
-              {user.email && (
-                <p className="text-sm text-muted-foreground">{user.email}</p>
-              )}
-            </div>
-
-            {/* Edit Button */}
-            <Button variant="outline" size="sm" className="w-full sm:w-auto rounded-xl gap-1.5 shrink-0" onClick={() => router.push("/complete-profile?edit=1")}>
-              <Edit3 className="h-3.5 w-3.5" />
-              <span>Edit Profile</span>
-            </Button>
-          </div>
-        </Card>
-
-        {/* Personal Information */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Personal Information</h3>
-          <Card className="divide-y divide-border/60">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                  <UserIcon className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Full Name</p>
-                  <p className="text-sm font-semibold text-foreground">{user.fullName || "Not set"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950">
-                  <Phone className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Phone Number</p>
-                  <p className="text-sm font-semibold text-foreground font-mono">{user.phoneNumber}</p>
-                </div>
-              </div>
-              {user.phoneVerified && (
-                <Badge variant="success" className="text-[10px] py-0 px-2">Verified</Badge>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950">
-                  <Mail className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Email</p>
-                  <p className="text-sm font-semibold text-foreground">{user.email || "Not set"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-950">
-                  <Globe className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Preferred Language</p>
-                  <p className="text-sm font-semibold text-foreground capitalize">{user.preferredLanguage || "English"}</p>
-                </div>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </div>
-          </Card>
-        </div>
-
-        {/* Account */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Account</h3>
-          <Card className="divide-y divide-border/60">
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
-                  <Calendar className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Member Since</p>
-                  <p className="text-sm font-semibold text-foreground">{memberSince}</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950">
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Account Status</p>
-                  <p className="text-sm font-semibold text-foreground capitalize">{user.status}</p>
-                </div>
-              </div>
-              <Badge
-                variant={user.status === "ACTIVE" ? "success" : user.status === "SUSPENDED" ? "destructive" : "warning"}
-                className="text-[10px] py-0 px-2 font-bold"
-              >
-                {user.status}
-              </Badge>
-            </div>
-          </Card>
-        </div>
-
-        {/* Quick Actions */}
-        <div className="space-y-3">
-          <h3 className="text-base font-bold text-foreground px-1">Quick Actions</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Link href="/customer/jobs" className="block">
-              <Card className="p-4 flex items-center gap-3 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <MapPin className="h-5 w-5" />
-                </div>
-                <div className="flex-1">
-                  <p className="text-sm font-bold text-foreground">Manage Addresses</p>
-                  <p className="text-xs text-muted-foreground">Add or edit your saved locations</p>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Card>
-            </Link>
-
-            <Card className="p-4 flex items-center gap-3 hover:bg-muted/40 hover:border-primary/40 transition-all cursor-pointer">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950">
-                <CreditCard className="h-5 w-5" />
-              </div>
-              <div className="flex-1">
-                <p className="text-sm font-bold text-foreground">Payment Methods</p>
-                <p className="text-xs text-muted-foreground">UPI, cards & wallet settings</p>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </Card>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <Panel tone="enamel">
+        <div className="flex items-center gap-4">
+          <Avatar className="h-20 w-20">
+            <AvatarImage src={user.profilePhotoUrl ?? undefined} alt="" />
+            <AvatarFallback className="bg-marigold text-3xl text-ink">
+              {(realName || "K").slice(0, 1).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <h1 className="font-display break-words text-3xl sm:text-4xl">{name}</h1>
+            <p className="mt-1 tabular-nums text-white/80">{user.phoneNumber}</p>
+            {user.phoneVerified && (
+              <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-marigold">
+                <ShieldCheck className="h-4 w-4" />
+                Phone number verified
+              </p>
+            )}
           </div>
         </div>
+        <Button asChild variant="accent" className="mt-5 w-full sm:w-auto">
+          <Link href="/complete-profile?edit=1">Edit profile</Link>
+        </Button>
+      </Panel>
 
-        {/* Logout */}
-        <div className="pt-2">
-          <Button
-            variant="outline"
-            className="w-full rounded-xl text-destructive hover:text-destructive hover:bg-destructive/5 border-destructive/30"
-            onClick={handleLogout}
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            Sign Out
-          </Button>
-        </div>
+      {user.status !== "ACTIVE" && (
+        <p role="status" className="rounded-2xl border-2 border-destructive p-4 font-semibold">
+          Your account is {user.status.toLowerCase().replace(/_/g, " ")}. Some actions may not work.
+        </p>
+      )}
+
+      <SideRail />
+
+      <section aria-labelledby="account">
+        <SectionHead id="account" title="Account" />
+        <dl>
+          {details.map(([label, value]) => (
+            <div key={label} className="flex items-baseline justify-between gap-4 border-b border-border py-3 last:border-b-0">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="min-w-0 break-words text-right font-semibold">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <Button
+        variant="outline"
+        className="w-full text-destructive"
+        onClick={async () => {
+          await logout();
+          router.push("/");
+        }}
+      >
+        <LogOut className="h-5 w-5" />
+        Sign out
+      </Button>
     </div>
   );
 }

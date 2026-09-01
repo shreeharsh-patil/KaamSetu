@@ -25,9 +25,9 @@ export function PriceDisplay({
 
   return (
     <div className={cn("inline-flex flex-col", className)}>
-      {label && <span className="text-[11px] font-medium text-muted-foreground uppercase">{label}</span>}
+      {label && <span className="text-sm text-muted-foreground">{label}</span>}
       <div className="flex items-baseline gap-1.5">
-        <span className="text-lg font-bold text-foreground tracking-tight">
+        <span className="font-display text-xl tabular-nums">
           {isEstimate && <span className="text-sm font-normal text-muted-foreground mr-1">Est.</span>}
           {formatINR(amount)}
           {rateType && rateSuffix[rateType] && (

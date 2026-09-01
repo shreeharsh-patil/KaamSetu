@@ -3,19 +3,19 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-lg border p-4 text-sm [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
+  "relative w-full rounded-2xl p-4 text-[15px] [&>svg~*]:pl-7 [&>svg+div]:translate-y-[-3px] [&>svg]:absolute [&>svg]:left-4 [&>svg]:top-4 [&>svg]:text-foreground",
   {
     variants: {
       variant: {
-        default: "bg-background text-foreground",
+        default: "bg-muted text-foreground",
         destructive:
-          "border-destructive/50 text-destructive dark:border-destructive [&>svg]:text-destructive bg-destructive/5",
+          "bg-rani-pale text-[#7A0F31] [&>svg]:text-[#7A0F31]",
         warning:
-          "border-amber-500/50 text-amber-900 dark:text-amber-200 [&>svg]:text-amber-600 bg-amber-50 dark:bg-amber-950/40",
+          "bg-marigold-pale text-ink [&>svg]:text-ink",
         success:
-          "border-emerald-500/50 text-emerald-900 dark:text-emerald-200 [&>svg]:text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40",
+          "bg-[#CDEBDC] text-enamel-deep [&>svg]:text-enamel-deep",
         info:
-          "border-blue-500/50 text-blue-900 dark:text-blue-200 [&>svg]:text-blue-600 bg-blue-50 dark:bg-blue-950/40",
+          "bg-sky text-ink [&>svg]:text-ink",
       },
     },
     defaultVariants: {

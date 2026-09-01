@@ -2,258 +2,180 @@
 
 import { use, useState } from "react";
 import Link from "next/link";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  Phone,
-  MessageSquare,
-  ShieldCheck,
-  MapPin,
-  Clock,
-  AlertTriangle,
-  Star,
-} from "lucide-react";
-import { Container } from "@/components/layout/container";
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft } from "@/components/icons";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { StatusBadge } from "@/components/shared/status-badge";
-import { PriceDisplay } from "@/components/shared/price-display";
-import { JobTimeline } from "@/components/shared/job-timeline";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
+import { disputesApi, DISPUTE_KEYS, isOpenDispute } from "@/features/disputes/api";
+import { DisputeSummary } from "@/features/disputes/components/dispute-status";
+import { ReportProblemDialog } from "@/features/disputes/components/report-problem-dialog";
 import { jobsApi } from "@/features/jobs/api";
+import { DoneActions } from "@/features/jobs/components/detail/done-actions";
+import { JobFacts } from "@/features/jobs/components/detail/job-facts";
+import { JobHero } from "@/features/jobs/components/detail/job-hero";
+import { JobHistory } from "@/features/jobs/components/detail/job-history";
+import { JobJourney } from "@/features/jobs/components/detail/job-journey";
+import { WorkerBlock } from "@/features/jobs/components/detail/worker-block";
+import { LoadError } from "@/features/jobs/components/load-error";
+import { useJobSocket } from "@/features/jobs/use-job-socket";
+import { LIVE_STATUSES, firstName, isMatching } from "@/features/jobs/words";
+import { ApiError } from "@/lib/api/errors";
 import { QUERY_KEYS } from "@/lib/api/query-keys";
 
-export default function CustomerJobDetailPage({
-  params,
-}: {
-  params: Promise<{ jobId: string }>;
-}) {
+export default function CustomerJobDetailPage({ params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = use(params);
   const queryClient = useQueryClient();
-  const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  useJobSocket(jobId);
 
-  const { data: job, isLoading, error } = useQuery({
+  const query = useQuery({
     queryKey: QUERY_KEYS.JOBS.DETAIL(jobId),
     queryFn: () => jobsApi.getJobById(jobId),
-    refetchInterval: (query) => {
-      const s = query.state.data?.status;
-      return ["ACCEPTED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(s || "") ? 4000 : false;
+    refetchInterval: (state) => {
+      const status = state.state.data?.status;
+      return status && (LIVE_STATUSES.includes(status) || isMatching(status)) ? 4000 : false;
     },
   });
+  const job = query.data;
+  // The status is part of the key so a change of state brings the new history.
+  const events = useQuery({
+    queryKey: ["jobs", jobId, "events", job?.status],
+    queryFn: () => jobsApi.getJobEvents(jobId),
+    enabled: Boolean(job),
+    placeholderData: (previous) => previous,
+  });
+  const disputes = useQuery({
+    queryKey: DISPUTE_KEYS.forJob(jobId),
+    queryFn: () => disputesApi.mine({ jobId }),
+    enabled: Boolean(job?.worker),
+  });
 
-  const cancelMutation = useMutation({
+  const cancel = useMutation({
     mutationFn: () => jobsApi.cancelJob(jobId, "Cancelled by customer"),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.JOBS.DETAIL(jobId) });
-      setCancelModalOpen(false);
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.JOBS.DETAIL(jobId) });
+      toast.done("Booking cancelled");
     },
+    onError: () => toast.problem("Could not cancel. Check your connection and try again."),
   });
 
-  if (isLoading) {
+  if (query.isLoading) {
     return (
-      <Container className="py-12 max-w-2xl space-y-4">
-        <div className="h-48 rounded-2xl bg-muted/40 animate-pulse border" />
-        <div className="h-64 rounded-2xl bg-muted/40 animate-pulse border" />
-      </Container>
+      <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_340px]" aria-busy="true" aria-label="Loading the job">
+        <div className="space-y-6">
+          <Skeleton className="h-52 rounded-3xl" />
+          <Skeleton className="h-72 rounded-2xl" />
+        </div>
+        <Skeleton className="h-56 rounded-2xl" />
+      </div>
     );
   }
 
-  if (error || !job) {
+  if (!job) {
+    const missing = query.error instanceof ApiError && [400, 403, 404].includes(query.error.status);
     return (
-      <Container className="py-12 max-w-lg text-center space-y-4">
-        <AlertTriangle className="h-12 w-12 text-destructive mx-auto" />
-        <h2 className="text-xl font-bold">Booking Not Found</h2>
-        <p className="text-sm text-muted-foreground">This service request does not exist or has been removed.</p>
+      <div className="mx-auto max-w-xl space-y-4">
+        {missing ? (
+          <div className="rounded-3xl bg-card p-8">
+            <h1 className="font-display text-3xl">We cannot find that job</h1>
+            <p className="mt-2 text-muted-foreground">It may have been removed, or it belongs to another account.</p>
+          </div>
+        ) : (
+          <LoadError what="this job" onRetry={() => void query.refetch()} />
+        )}
         <Button asChild>
-          <Link href="/customer/jobs">Back to Bookings</Link>
+          <Link href="/customer/jobs">Back to my jobs</Link>
         </Button>
-      </Container>
+      </div>
     );
   }
 
-  const isCompleted = job.status === "COMPLETED";
-  const isCancelled = job.status === "CANCELLED" || job.status === "EXPIRED";
+  const cancellable = isMatching(job.status) || LIVE_STATUSES.includes(job.status);
+  // While matching, nobody has the job yet, whatever the record says.
+  const assigned = Boolean(job.worker) && !isMatching(job.status);
+  const items = disputes.data?.items ?? [];
+  const reportable = assigned && job.status !== "CANCELLED" && !items.some(isOpenDispute);
+  const name = firstName(job.worker?.name);
 
   return (
-    <Container className="py-6 max-w-2xl space-y-6">
-      {/* Top Header with Back and Title */}
-      <div className="flex items-center justify-between">
-        <Button asChild variant="ghost" size="sm" className="rounded-xl">
-          <Link href="/customer/jobs">
-            <ArrowLeft className="mr-1 h-4 w-4" /> Bookings
-          </Link>
-        </Button>
-        <div className="flex items-center gap-2">
-          <StatusBadge status={job.status} />
-          <span className="text-xs font-mono text-muted-foreground">
-            REF #{job.id.slice(-8).toUpperCase()}
-          </span>
+    <div className="mx-auto max-w-5xl">
+      <Button asChild variant="ghost" size="sm" className="-ml-3 mb-3">
+        <Link href="/customer/jobs">
+          <ArrowLeft className="h-4 w-4" />
+          My jobs
+        </Link>
+      </Button>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+        <div className="min-w-0 lg:col-start-1">
+          <JobHero job={job} />
+        </div>
+
+        <div className="space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          {job.status === "COMPLETED" && <DoneActions job={job} />}
+          {assigned && <WorkerBlock job={job} />}
+        </div>
+
+        <div className="min-w-0 space-y-8 lg:col-start-1">
+          {items.length > 0 && (
+            <section aria-label="Reported problems" className="space-y-5 rounded-2xl border-2 border-destructive p-5">
+              {items.map((dispute) => (
+                <DisputeSummary key={dispute.id} dispute={dispute} />
+              ))}
+            </section>
+          )}
+
+          <JobJourney job={job} events={events.data ?? []} />
+          <JobFacts job={job} />
+          <JobHistory
+            job={job}
+            events={events.data ?? []}
+            isLoading={events.isLoading}
+            isError={events.isError}
+            onRetry={() => void events.refetch()}
+          />
+
+          {(reportable || cancellable) && (
+            <div className="flex flex-col gap-2 sm:flex-row">
+              {reportable && (
+                <Button variant="secondary" onClick={() => setReportOpen(true)}>
+                  Report a problem
+                </Button>
+              )}
+              {cancellable && (
+                <Button variant="outline" className="text-destructive" onClick={() => setCancelOpen(true)}>
+                  Cancel this booking
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Booking Confirmed Hero (Matching Screen 6) */}
-      <div className="text-center space-y-3 py-2">
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50 dark:bg-emerald-950 dark:ring-emerald-900/40">
-          <ShieldCheck className="h-8 w-8" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
-            {isCompleted ? "Service Completed!" : "Booking Confirmed!"}
-          </h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-1 max-w-md mx-auto">
-            {isCompleted
-              ? "All work has been completed."
-              : "Your service request has been assigned. Your professional is en route."}
-          </p>
-        </div>
-      </div>
-
-      {/* Progress Timeline Stepper */}
-      <Card className="p-4 rounded-xl border-border/80 shadow-xs">
-        <JobTimeline status={job.status} />
-      </Card>
-
-      {/* Assigned Professional Card */}
-      {job.worker ? (
-        <Card className="rounded-xl border-border/80 shadow-xs">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-bold">Assigned Professional</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Avatar className="h-12 w-12 border">
-                  <AvatarImage src={job.worker.avatarUrl} alt={job.worker.name} />
-                  <AvatarFallback className="font-bold">
-                    {job.worker.name.slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="font-semibold text-foreground text-sm">{job.worker.name}</h3>
-                    {job.worker.isVerified && (
-                      <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
-                    <span className="font-medium text-foreground">{job.worker.rating.toFixed(1)}</span>
-                    <span>({job.worker.totalReviews} reviews)</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Call and Message buttons */}
-              <div className="flex items-center gap-2">
-                <Button asChild variant="outline" size="icon">
-                  <a href={job.worker.phone ? `tel:${job.worker.phone}` : undefined} aria-label="Call Worker" aria-disabled={!job.worker.phone}>
-                    <Phone className="h-4 w-4 text-foreground" />
-                  </a>
-                </Button>
-                <Button asChild size="icon">
-                  <Link href={`/messages/${job.id}`} aria-label="Chat with Worker">
-                    <MessageSquare className="h-4 w-4" />
-                  </Link>
-                </Button>
-              </div>
-            </div>
-
-            {/* Worker skills chips */}
-            {job.worker.skills && job.worker.skills.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {job.worker.skills.map((s, i) => (
-                  <Badge key={i} variant="secondary" className="text-[10px]">
-                    {s}
-                  </Badge>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="p-6 text-center border-dashed">
-          <p className="text-sm text-muted-foreground">Worker assignment is in progress.</p>
-        </Card>
-      )}
-
-      {/* Service Details Card */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Service Details</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 text-sm">
-          <div>
-            <span className="text-xs text-muted-foreground block mb-1">Description</span>
-            <p className="text-foreground whitespace-pre-wrap text-xs bg-muted/40 p-3 rounded-lg">
-              {job.description}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="flex items-start gap-2.5">
-              <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-              <div>
-                <span className="text-xs text-muted-foreground block">Service Address</span>
-                <p className="font-medium text-xs text-foreground">
-                  {job.location.addressLine || job.location.locality}, {job.location.city} -{" "}
-                  {job.location.pincode}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-2.5">
-              <Clock className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-              <div>
-                <span className="text-xs text-muted-foreground block">Requested Timing</span>
-                <p className="font-medium text-xs text-foreground capitalize">
-                  {new Date(job.preferredTime).toLocaleString()}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Pricing summary */}
-          <div className="border-t pt-3 flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Payment Amount</span>
-            {job.estimatedPrice ? (
-              <PriceDisplay amount={job.estimatedPrice} className="font-bold text-lg text-primary" />
-            ) : (
-              <span className="text-xs text-muted-foreground">To be confirmed</span>
-            )}
-          </div>
-        </CardContent>
-
-        <CardFooter className="flex flex-col gap-2 pt-0">
-          {isCompleted ? (
-            <Button asChild className="w-full" size="lg">
-              <Link href={`/workers/${job.worker?.id}?reviewJob=${job.id}`}>
-                <Star className="mr-2 h-4 w-4 fill-primary-foreground" /> Rate & Review Professional
-              </Link>
-            </Button>
-          ) : !isCancelled ? (
-            <Button
-              variant="outline"
-              className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => setCancelModalOpen(true)}
-            >
-              Cancel Booking
-            </Button>
-          ) : null}
-        </CardFooter>
-      </Card>
-
-      {/* Cancellation Dialog */}
-      <ConfirmDialog
-        open={cancelModalOpen}
-        onOpenChange={setCancelModalOpen}
-        title="Cancel Booking?"
-        description="Are you sure you want to cancel this service request? If a worker is already en route, a small cancellation charge may apply."
-        confirmText={cancelMutation.isPending ? "Cancelling..." : "Confirm Cancellation"}
-        variant="destructive"
-        onConfirm={() => cancelMutation.mutate()}
+      <ReportProblemDialog
+        jobId={job.id}
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        pausesJob={LIVE_STATUSES.includes(job.status)}
       />
-    </Container>
+      <ConfirmDialog
+        isOpen={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={() => cancel.mutateAsync().then(() => undefined, () => undefined)}
+        title="Cancel this booking?"
+        description={
+          job.status === "EN_ROUTE" || job.status === "ARRIVED" || job.status === "IN_PROGRESS"
+            ? `${name || "Your worker"} has already set out for this job. Call or message them first if you can.`
+            : "This cannot be undone. You can always book again."
+        }
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep it"
+        variant="destructive"
+      />
+    </div>
   );
 }

@@ -34,8 +34,12 @@ export class JobViewService {
     const actorIsStaff = actor.role === UserRole.ADMIN || actor.role === UserRole.SUPPORT;
     const maySeeContact = ASSIGNED_STATES.has(job.status);
 
+    // Which worker a customer asked for is the customer's business only.
+    const { preferredWorkerId, ...shared } = job;
+
     return {
-      ...job,
+      ...shared,
+      ...(actorIsCustomer || actorIsStaff ? { preferredWorkerId: preferredWorkerId ?? null } : {}),
       category: {
         id: category?.id ?? job.categoryId,
         name: category?.name ?? 'Service',

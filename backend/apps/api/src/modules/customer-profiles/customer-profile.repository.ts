@@ -36,6 +36,9 @@ export interface ICustomerProfileRepository {
   ): Promise<ICustomerProfileEntity | null>;
   deleteAddress(userId: string, addressId: string): Promise<ICustomerProfileEntity | null>;
   softDelete(id: string, session?: ClientSession | null): Promise<boolean>;
+  listSavedWorkerIds(userId: string): Promise<string[]>;
+  addSavedWorker(userId: string, workerProfileId: string, cap: number): Promise<boolean>;
+  removeSavedWorker(userId: string, workerProfileId: string): Promise<boolean>;
 }
 
 export class CustomerProfileRepository implements ICustomerProfileRepository {
@@ -225,6 +228,48 @@ export class CustomerProfileRepository implements ICustomerProfileRepository {
 
     await doc.save();
     return mapCustomerDocumentToEntity(doc);
+  }
+
+  /** Saved worker profile ids, oldest first. */
+  async listSavedWorkerIds(userId: string): Promise<string[]> {
+    if (!Types.ObjectId.isValid(userId)) return [];
+
+    const doc = await CustomerProfileModel.findOne(
+      { userId: new Types.ObjectId(userId), deletedAt: null },
+      { savedWorkerIds: 1 }
+    )
+      .lean()
+      .exec();
+
+    return (doc?.savedWorkerIds ?? []).map((id) => id.toString());
+  }
+
+  /**
+   * Appends in one conditional update, so concurrent saves can neither
+   * duplicate an entry nor pass the cap. False means the list is full.
+   */
+  async addSavedWorker(userId: string, workerProfileId: string, cap: number): Promise<boolean> {
+    const filter = { userId: new Types.ObjectId(userId), deletedAt: null };
+    const workerId = new Types.ObjectId(workerProfileId);
+
+    const result = await CustomerProfileModel.updateOne(
+      { ...filter, savedWorkerIds: { $ne: workerId }, [`savedWorkerIds.${cap - 1}`]: { $exists: false } },
+      { $push: { savedWorkerIds: workerId } }
+    ).exec();
+    if (result.modifiedCount > 0) return true;
+
+    return Boolean(await CustomerProfileModel.exists({ ...filter, savedWorkerIds: workerId }));
+  }
+
+  async removeSavedWorker(userId: string, workerProfileId: string): Promise<boolean> {
+    // Match on the id too: the updatedAt bump would otherwise count as a change.
+    const workerId = new Types.ObjectId(workerProfileId);
+    const result = await CustomerProfileModel.updateOne(
+      { userId: new Types.ObjectId(userId), deletedAt: null, savedWorkerIds: workerId },
+      { $pull: { savedWorkerIds: workerId } }
+    ).exec();
+
+    return result.modifiedCount > 0;
   }
 
   async softDelete(id: string, session?: ClientSession | null): Promise<boolean> {

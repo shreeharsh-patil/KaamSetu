@@ -12,7 +12,7 @@ import {
   deleteSession,
 } from './auth.controller.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
-import { authRateLimiter } from '../../middlewares/rate-limiter.js';
+import { authRateLimiter, refreshRateLimiter } from '../../middlewares/rate-limiter.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 
 const router: Router = Router();
@@ -22,7 +22,7 @@ router.post('/verify-otp', authRateLimiter, asyncHandler(verifyOtp));
 router.post('/signup/request-otp', authRateLimiter, asyncHandler(signupRequestOtp));
 router.post('/signup/verify-otp', authRateLimiter, asyncHandler(signupVerifyOtp));
 router.post('/complete-profile', authenticate(), asyncHandler(completeProfile));
-router.post('/refresh', authRateLimiter, asyncHandler(refresh));
+router.post('/refresh', refreshRateLimiter, asyncHandler(refresh));
 router.post('/logout', asyncHandler(logout));
 router.post('/logout-all', authenticate(), asyncHandler(logoutAll));
 router.get('/sessions', authenticate(), asyncHandler(getSessions));

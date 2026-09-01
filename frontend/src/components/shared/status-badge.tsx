@@ -14,22 +14,19 @@ export type JobStatus =
   | "DISPUTED"
   | "EXPIRED";
 
-const statusConfig: Record<
-  JobStatus,
-  { label: string; variant: BadgeProps["variant"] }
-> = {
+const statusConfig: Record<JobStatus, { label: string; variant: BadgeProps["variant"] }> = {
   DRAFT: { label: "Draft", variant: "secondary" },
-  OPEN: { label: "Open", variant: "info" },
-  MATCHING: { label: "Searching", variant: "info" },
-  OFFERED: { label: "Awaiting Acceptance", variant: "warning" },
-  ACCEPTED: { label: "Assigned", variant: "default" },
-  EN_ROUTE: { label: "En Route", variant: "info" },
+  OPEN: { label: "Looking", variant: "info" },
+  MATCHING: { label: "Looking", variant: "info" },
+  OFFERED: { label: "Waiting for reply", variant: "warning" },
+  ACCEPTED: { label: "Booked", variant: "default" },
+  EN_ROUTE: { label: "On the way", variant: "info" },
   ARRIVED: { label: "Arrived", variant: "info" },
-  IN_PROGRESS: { label: "Work In Progress", variant: "warning" },
-  COMPLETED: { label: "Completed", variant: "success" },
-  CANCELLED: { label: "Cancelled", variant: "destructive" },
-  DISPUTED: { label: "Under Review", variant: "destructive" },
-  EXPIRED: { label: "Expired", variant: "secondary" },
+  IN_PROGRESS: { label: "Working", variant: "warning" },
+  COMPLETED: { label: "Done", variant: "success" },
+  CANCELLED: { label: "Cancelled", variant: "secondary" },
+  DISPUTED: { label: "Under review", variant: "destructive" },
+  EXPIRED: { label: "No one free", variant: "secondary" },
 };
 
 export interface StatusBadgeProps {
@@ -38,11 +35,7 @@ export interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, className }: StatusBadgeProps) {
-  const normalized = (status.toUpperCase() as JobStatus);
-  const cfg = statusConfig[normalized] || {
-    label: status,
-    variant: "outline",
-  };
+  const cfg = statusConfig[status.toUpperCase() as JobStatus] ?? { label: status, variant: "outline" as const };
 
   return (
     <Badge variant={cfg.variant} className={className}>

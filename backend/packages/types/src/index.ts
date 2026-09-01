@@ -258,6 +258,8 @@ export interface IWorkerStats {
 
 // Worker Profile Entity
 export interface IWorkerProfileEntity {
+  /** Worker's own weekly earnings target in paise. Private to the worker. */
+  weeklyGoalPaise?: number | null | undefined;
   id: string;
   userId: string;
   displayName: string;
@@ -323,6 +325,8 @@ export interface ICreateWorkerProfileInput {
 }
 
 export interface IUpdateWorkerProfileInput {
+  /** Worker's own weekly earnings target in paise. Private to the worker. */
+  weeklyGoalPaise?: number | null | undefined;
   displayName?: string | undefined;
   fullName?: string | undefined;
   bio?: string | null | undefined;
@@ -349,6 +353,7 @@ export interface IUpdateWorkerProfileInput {
 
 export interface IPublicWorkerProfile {
   id: string;
+  category: { id: string; name: string; slug: string } | null;
   displayName: string;
   bio?: string | null | undefined;
   skills: Array<{
@@ -519,6 +524,8 @@ export interface IJobEntity {
   estimatedPrice?: number | null | undefined;
   status: JobStatus;
   assignedWorkerId?: string | null | undefined;
+  /** Worker USER id the customer asked for; offered the first wave alone if eligible. */
+  preferredWorkerId?: string | null | undefined;
   images: JobImage[];
   matchingExpiresAt?: Date | null | undefined;
   createdAt: Date;
@@ -550,6 +557,7 @@ export interface IJobView extends IJobEntity {
 
 export interface ICreateJobInput {
   customerId: string;
+  preferredWorkerId?: string | null | undefined;
   categoryId: string;
   requiredSkills?: string[] | undefined;
   title: string;
@@ -1716,3 +1724,42 @@ export interface IStorageProvider {
 }
 
 
+
+// ---------------- Worker directory and price guide ----------------
+
+export interface IDirectoryCategory {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** Public listing of a worker. Never carries contact details, coordinates or KYC data. */
+export interface IDirectoryWorker {
+  /** Worker profile id. The account's user id is never public. */
+  id: string;
+  displayName: string;
+  bio: string | null;
+  profilePhotoUrl: string | null;
+  category: IDirectoryCategory | null;
+  skills: string[];
+  languages: string[];
+  city: string | null;
+  /** Whole km (at least 1), measured to a ~1 km grid cell to protect the worker's location. */
+  distanceKm: number | null;
+  /** Rupees. */
+  hourlyRate: number | null;
+  rateNote: string | null;
+  rating: { average: number; count: number };
+  completedJobs: number;
+  availabilityStatus: 'AVAILABLE' | 'BUSY' | 'OFFLINE';
+  isVerified: boolean;
+}
+
+export interface IPriceGuideEntry {
+  category: IDirectoryCategory;
+  sampleSize: number;
+  /** Rupees; null until there are enough completed jobs. */
+  low: number | null;
+  typical: number | null;
+  high: number | null;
+}

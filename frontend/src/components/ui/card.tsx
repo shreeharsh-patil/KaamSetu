@@ -6,7 +6,7 @@ const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
     <div
       ref={ref}
       className={cn(
-        "rounded-2xl border border-border/80 bg-card text-card-foreground shadow-2xs transition-all",
+        "rounded-2xl bg-card text-card-foreground",
         className
       )}
       {...props}
@@ -31,7 +31,7 @@ const CardTitle = forwardRef<HTMLParagraphElement, HTMLAttributes<HTMLHeadingEle
     <h3
       ref={ref}
       className={cn(
-        "text-lg md:text-xl font-semibold leading-none tracking-tight",
+        "text-xl font-bold leading-tight tracking-tight",
         className
       )}
       {...props}

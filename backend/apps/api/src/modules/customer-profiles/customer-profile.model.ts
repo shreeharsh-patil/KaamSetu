@@ -17,6 +17,8 @@ export interface ICustomerProfileDocument extends Document {
   userId: Types.ObjectId;
   displayName: string;
   savedAddresses: Types.DocumentArray<ICustomerAddressSubDocument>;
+  /** Worker profile ids, oldest first. */
+  savedWorkerIds?: Types.ObjectId[];
   rating: {
     average: number;
     count: number;
@@ -85,6 +87,10 @@ export const customerProfileSchema = new Schema<ICustomerProfileDocument>(
     },
     savedAddresses: {
       type: [customerAddressSubSchema],
+      default: [],
+    },
+    savedWorkerIds: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'WorkerProfile' }],
       default: [],
     },
     rating: {

@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
       <div className="w-full space-y-1.5">
         <div className="relative flex items-center">
           {leftIcon && (
-            <div className="pointer-events-none absolute left-3 flex items-center text-muted-foreground">
+            <div className="pointer-events-none absolute left-4 flex items-center text-muted-foreground">
               {leftIcon}
             </div>
           )}
@@ -22,10 +22,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             type={type}
             id={id}
             className={cn(
-              "flex h-11 w-full rounded-xl border border-input bg-card px-3.5 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 min-h-touch shadow-2xs transition-colors",
-              leftIcon && "pl-10",
+              "flex h-12 w-full rounded-lg border-2 border-input bg-card px-4 py-2 text-base ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:border-primary focus-visible:ring-0 disabled:cursor-not-allowed disabled:opacity-50 min-h-touch transition-colors",
+              leftIcon && "pl-11",
               rightIcon && "pr-10",
-              error && "border-destructive focus-visible:ring-destructive",
+              error && "border-destructive focus-visible:border-destructive",
               className
             )}
             ref={ref}
@@ -40,12 +40,12 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           )}
         </div>
         {error && (
-          <p id={`${id}-error`} className="text-xs font-medium text-destructive">
+          <p id={`${id}-error`} className="text-sm font-medium text-destructive">
             {error}
           </p>
         )}
         {!error && helperText && (
-          <p id={`${id}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${id}-helper`} className="text-sm text-muted-foreground">
             {helperText}
           </p>
         )}

@@ -38,11 +38,11 @@ export function ConfirmDialog({
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="pt-2 text-sm text-muted-foreground">
+          <DialogDescription className="pt-2 text-muted-foreground">
             {description}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="flex gap-2 sm:gap-0 mt-4">
+        <DialogFooter className="mt-4 gap-2">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}

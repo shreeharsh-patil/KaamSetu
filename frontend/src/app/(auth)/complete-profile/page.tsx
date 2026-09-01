@@ -2,34 +2,20 @@
 
 import { useState, Suspense, useEffect, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, Mail, ArrowRight } from "lucide-react";
+import { CheckCircle2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { safeRedirect } from "@/features/auth/safe-redirect";
 import { useAuth } from "@/features/auth/use-auth";
 import { ApiError } from "@/lib/api/errors";
-import { AuthCard } from "@/features/auth/components/auth-card";
-
-function CompleteProfileSkeleton() {
-  return (
-    <div className="w-full max-w-[440px] mx-auto bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 space-y-6">
-      <div className="space-y-2">
-        <div className="h-6 w-48 bg-slate-200 dark:bg-slate-800 rounded animate-pulse" />
-        <div className="h-4 w-64 bg-slate-100 dark:bg-slate-800/60 rounded animate-pulse" />
-      </div>
-      <div className="space-y-4 pt-4">
-        <div className="h-11 w-full bg-slate-100 dark:bg-slate-800/60 rounded-xl animate-pulse" />
-        <div className="h-11 w-full bg-slate-100 dark:bg-slate-800/60 rounded-xl animate-pulse" />
-        <div className="h-11 w-full bg-slate-100 dark:bg-slate-800/60 rounded-xl animate-pulse" />
-      </div>
-    </div>
-  );
-}
+import { AuthCard, AuthSkeleton } from "@/features/auth/components/auth-card";
+import { NameFields } from "@/features/auth/components/name-fields";
+import { EmailInputField } from "@/features/auth/components/email-input-field";
+import { FormError } from "@/features/auth/components/form-error";
 
 function CompleteProfileContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirect = searchParams.get("redirect") || "";
+  const redirect = safeRedirect(searchParams.get("redirect"));
   const isEditMode = searchParams.get("edit") === "1";
 
   const { user, completeProfile, isAuthenticated, isLoading: isAuthLoading } = useAuth();
@@ -125,116 +111,47 @@ function CompleteProfileContent() {
   };
 
   if (isAuthLoading) {
-    return <CompleteProfileSkeleton />;
+    return <AuthSkeleton />;
   }
+
+  const edit = (set: (v: string) => void) => (value: string) => {
+    set(value);
+    setError(null);
+  };
 
   return (
     <AuthCard
-      title={isEditMode ? "Edit your profile" : "Complete your profile"}
-      subtitle={isEditMode ? "Update the details shown across your KaamSetu account." : "Provide your name and email to finish setting up your account."}
+      title={isEditMode ? "Your details" : "One last step"}
+      subtitle={isEditMode ? "Shown across your account." : "Add your name and email to finish."}
       backHref={isEditMode ? (user?.role === "WORKER" ? "/worker/profile" : "/customer/profile") : "/"}
     >
-      {/* Verified Phone Badge */}
       {user?.phoneNumber && (
-        <div className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-              Verified: {user.phoneNumber}
-            </span>
-          </div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-900/50 px-2 py-0.5 rounded-full">
-            Active
+        <p className="flex items-center gap-2 font-semibold">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
+          <span>
+            <span className="tabular-nums">{user.phoneNumber}</span> is confirmed
           </span>
-        </div>
+        </p>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <Alert variant="destructive" className="text-xs rounded-xl py-2.5">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* Name Fields (stacked on mobile, 2-column on tablet+) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <label
-              htmlFor="first-name-input"
-              className="text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              First Name
-            </label>
-            <Input
-              id="first-name-input"
-              placeholder="Rohan"
-              value={firstName}
-              onChange={(e) => {
-                setFirstName(e.target.value);
-                if (error) setError(null);
-              }}
-              disabled={isSubmitting}
-              className="text-sm rounded-xl h-11"
-              autoFocus
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor="last-name-input"
-              className="text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Last Name
-            </label>
-            <Input
-              id="last-name-input"
-              placeholder="Sharma"
-              value={lastName}
-              onChange={(e) => {
-                setLastName(e.target.value);
-                if (error) setError(null);
-              }}
-              disabled={isSubmitting}
-              className="text-sm rounded-xl h-11"
-            />
-          </div>
-        </div>
-
-        {/* Email Address */}
-        <div className="space-y-1.5">
-          <label
-            htmlFor="email-input"
-            className="text-xs font-semibold text-slate-700 dark:text-slate-300"
-          >
-            Email Address
-          </label>
-          <div className="relative">
-            <Input
-              id="email-input"
-              type="email"
-              placeholder="rohan@example.com"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (error) setError(null);
-              }}
-              disabled={isSubmitting}
-              className="text-sm rounded-xl h-11 pl-9"
-            />
-            <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Used for service invoices, booking confirmations, and worker coordination.
-          </p>
-        </div>
-
-        <Button
-          type="submit"
-          className="w-full h-11 text-sm font-semibold mt-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white shadow-sm"
-          isLoading={isSubmitting}
-          rightIcon={<ArrowRight className="h-4 w-4" />}
-        >
-          {isEditMode ? "Save profile" : "Save & Continue to Dashboard"}
+      <form noValidate onSubmit={handleSubmit} className="space-y-4">
+        <NameFields
+          firstName={firstName}
+          lastName={lastName}
+          onFirstName={edit(setFirstName)}
+          onLastName={edit(setLastName)}
+          disabled={isSubmitting}
+          autoFocus
+        />
+        <EmailInputField
+          value={email}
+          onChange={edit(setEmail)}
+          disabled={isSubmitting}
+          helperText="For invoices and booking confirmations."
+        />
+        <FormError message={error} />
+        <Button type="submit" size="lg" className="w-full" isLoading={isSubmitting}>
+          {isEditMode ? "Save changes" : "Save and continue"}
         </Button>
       </form>
     </AuthCard>
@@ -243,7 +160,7 @@ function CompleteProfileContent() {
 
 export default function CompleteProfilePage() {
   return (
-    <Suspense fallback={<CompleteProfileSkeleton />}>
+    <Suspense fallback={<AuthSkeleton />}>
       <CompleteProfileContent />
     </Suspense>
   );

@@ -10,7 +10,10 @@ export interface RequestOptions extends Omit<RequestInit, "body"> {
 }
 
 let inMemoryAccessToken: string | null = null;
-let refreshPromise: Promise<string | null> | null = null;
+let refreshPromise: Promise<RefreshResult> | null = null;
+
+/** "signed-out": the server refused the session. "unavailable": we could not ask, so the session may be fine. */
+type RefreshResult = { token: string } | "signed-out" | "unavailable";
 let onAuthFailureCallback: (() => void) | null = null;
 
 function getApiBaseUrl(): string {
@@ -117,12 +120,10 @@ export async function apiClient<T>(
 
     // Handle 401 Unauthorized with automatic silent token refresh
     if (response.status === 401 && !skipAuth && !endpoint.includes("/auth/")) {
-      const refreshedToken = await handleSilentTokenRefresh();
-      const method = (fetchOptions.method ?? "GET").toUpperCase();
-      const mayReplay = ["GET", "HEAD", "OPTIONS"].includes(method) || headers.has("Idempotency-Key");
-      if (refreshedToken && mayReplay) {
-        // Retry the original request with the fresh token
-        headers.set("Authorization", `Bearer ${refreshedToken}`);
+      const refreshed = await refreshSession();
+      if (typeof refreshed === "object") {
+        // The API rejects an expired token before it does any work, so writes are safe to send again.
+        headers.set("Authorization", `Bearer ${refreshed.token}`);
         const retryController = new AbortController();
         const retryTimeoutId = setTimeout(() => retryController.abort(), timeoutMs);
         try {
@@ -148,7 +149,7 @@ export async function apiClient<T>(
         } finally {
           clearTimeout(retryTimeoutId);
         }
-      } else {
+      } else if (refreshed === "signed-out") {
         onAuthFailureCallback?.();
       }
     }
@@ -199,48 +200,39 @@ export async function apiClient<T>(
   }
 }
 
-/**
- * Deduplicated silent refresh runner.
- */
-async function handleSilentTokenRefresh(): Promise<string | null> {
-  if (refreshPromise) {
-    return refreshPromise;
+async function requestRefresh(): Promise<RefreshResult> {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}${API_ENDPOINTS.AUTH.REFRESH}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "application/json", "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (response.status === 429 || response.status >= 500) return "unavailable";
+    if (!response.ok) return "signed-out";
+    const body = await response.json();
+    const token = body.data?.accessToken || body.accessToken;
+    return token ? { token } : "signed-out";
+  } catch {
+    return "unavailable";
   }
+}
 
-  refreshPromise = (async () => {
-    try {
-      const refreshUrl = `${getApiBaseUrl()}${API_ENDPOINTS.AUTH.REFRESH}`;
-      const response = await fetch(refreshUrl, {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (!response.ok) {
-        setAccessToken(null);
-        return null;
-      }
-
-      const resData = await response.json();
-      const newToken = resData.data?.accessToken || resData.accessToken;
-      if (newToken) {
-        setAccessToken(newToken);
-        return newToken;
-      }
-
-      setAccessToken(null);
-      return null;
-    } catch {
-      setAccessToken(null);
-      return null;
-    } finally {
-      refreshPromise = null;
-    }
-  })();
-
+/**
+ * Gets a new access token from the refresh cookie. Calls share one request, and tabs take
+ * turns: the cookie can be used once, and using it twice ends the session everywhere.
+ */
+export function refreshSession(): Promise<RefreshResult> {
+  refreshPromise ??= (async () => {
+    const result = navigator.locks
+      ? await navigator.locks.request("kaamsetu-refresh", requestRefresh)
+      : await requestRefresh();
+    if (typeof result === "object") setAccessToken(result.token);
+    else if (result === "signed-out") setAccessToken(null);
+    return result;
+  })().finally(() => {
+    refreshPromise = null;
+  });
   return refreshPromise;
 }
 

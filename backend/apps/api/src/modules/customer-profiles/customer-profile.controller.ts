@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { customerProfileService } from './customer-profile.service.js';
+import { savedWorkersService } from './saved-workers.service.js';
 import {
   patchCustomerMeSchema,
   addCustomerAddressSchema,
@@ -85,4 +86,31 @@ export async function deleteCustomerAddress(req: Request, res: Response): Promis
     success: true,
     data: updated,
   });
+}
+
+export async function listSavedWorkers(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new UnauthorizedError('Authentication required');
+  }
+
+  const workers = await savedWorkersService.list(req.user.id);
+  res.status(200).json({ success: true, data: { workers } });
+}
+
+export async function saveWorker(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new UnauthorizedError('Authentication required');
+  }
+
+  await savedWorkersService.save(req.user.id, String(req.params['workerId'] ?? ''));
+  res.status(200).json({ success: true, data: { saved: true } });
+}
+
+export async function unsaveWorker(req: Request, res: Response): Promise<void> {
+  if (!req.user) {
+    throw new UnauthorizedError('Authentication required');
+  }
+
+  await savedWorkersService.unsave(req.user.id, String(req.params['workerId'] ?? ''));
+  res.status(200).json({ success: true, data: { saved: false } });
 }

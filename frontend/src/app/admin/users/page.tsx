@@ -1,178 +1,130 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, UserX, UserCheck, AlertCircle } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { adminApi } from "@/features/admin/api";
+import { formatDate, formatDateTime, sentence, countLabel } from "@/features/admin/format";
+import { useAdminList } from "@/features/admin/use-admin-list";
+import { useDebounced } from "@/features/admin/use-debounced";
+import { usePeople } from "@/features/admin/use-lookups";
+import { AdminHeader } from "@/features/admin/components/admin-header";
+import { Chips, ExportButton, SearchBox, Toolbar } from "@/features/admin/components/toolbar";
+import { DataTable } from "@/features/admin/components/data-table";
+import { ListState } from "@/features/admin/components/list-state";
+import { DetailSheet, Facts } from "@/features/admin/components/detail-sheet";
+import { StateBadge } from "@/features/admin/components/account-badge";
+import { SuspendControl } from "@/features/admin/components/user-actions";
 import type { AdminUser } from "@/features/admin/types";
 
+const ROLES = [
+  { value: "", label: "Everyone" },
+  { value: "CUSTOMER", label: "Customers" },
+  { value: "WORKER", label: "Workers" },
+  { value: "ADMIN", label: "Admins" },
+  { value: "SUPPORT", label: "Support" },
+];
+const STATUSES = [
+  { value: "", label: "Any status" },
+  { value: "ACTIVE", label: "Active" },
+  { value: "SUSPENDED", label: "Suspended" },
+];
+
 export default function AdminUsersPage() {
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState("");
-  const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
-  const [suspendModalOpen, setSuspendModalOpen] = useState(false);
+  const [role, setRole] = useState("");
+  const [status, setStatus] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { nameOf } = usePeople();
 
-  const { data: users = [], isLoading, error } = useQuery({
-    queryKey: ["admin", "users", search, roleFilter],
-    queryFn: () => adminApi.getUsers(search, roleFilter),
-  });
-
-  const suspendMutation = useMutation({
-    mutationFn: () => {
-      if (!selectedUser) throw new Error("No user selected");
-      const shouldSuspend = selectedUser.status === "ACTIVE";
-      return adminApi.setUserSuspension(selectedUser.id, shouldSuspend, "Administrative action");
-    },
-    onSuccess: () => {
-      setSuspendModalOpen(false);
-      setSelectedUser(null);
-      queryClient.invalidateQueries({ queryKey: ["admin", "users"] });
-    },
-  });
-
-  const handleToggleSuspension = (user: AdminUser) => {
-    setSelectedUser(user);
-    setSuspendModalOpen(true);
-  };
+  // The API treats the search as a pattern, so symbols such as "+" are dropped.
+  const term = useDebounced(search.replace(/[()[\]{}*+?^$|\\]/g, "").trim());
+  const query = useAdminList(["users", term, role, status], (cursor) =>
+    adminApi.getUsers({ search: term || undefined, role: role || undefined, status: status || undefined, cursor })
+  );
+  const { rows } = query;
+  const selected = rows.find((u) => u.id === selectedId) ?? null;
+  const label = (u: AdminUser) => u.name ?? nameOf(u.id);
+  const knownName = (u: AdminUser) => (label(u) === u.phone ? u.email : label(u));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">User Management</h1>
-        <p className="text-sm text-muted-foreground">
-          View, search and manage customer and service provider accounts
-        </p>
-      </div>
+    <div>
+      <AdminHeader title="Users">
+        <ExportButton
+          name="kaamsetu-users"
+          rows={rows}
+          columns={[
+            { header: "Name", value: (u) => (label(u) === u.phone ? "" : label(u)) },
+            { header: "Phone", value: (u) => u.phone },
+            { header: "Email", value: (u) => u.email },
+            { header: "Role", value: (u) => u.role },
+            { header: "Status", value: (u) => u.status },
+            { header: "Joined", value: (u) => u.createdAt },
+            { header: "User id", value: (u) => u.id },
+          ]}
+        />
+      </AdminHeader>
 
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search by name or phone number..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+      <Toolbar count={query.isLoading ? "Loading" : countLabel(rows.length, query.hasNextPage, "account")}>
+        <SearchBox value={search} onChange={setSearch} label="Search phone or email" />
+        <div className="flex flex-col gap-2 lg:flex-row lg:gap-5">
+          <Chips label="Role" options={ROLES} value={role} onChange={setRole} />
+          <Chips label="Status" options={STATUSES} value={status} onChange={setStatus} />
         </div>
-        <div className="flex gap-2 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-hide">
-          {["", "CUSTOMER", "WORKER", "ADMIN"].map((r) => (
-            <Button
-              key={r}
-              variant={roleFilter === r ? "default" : "outline"}
-              size="sm"
-              onClick={() => setRoleFilter(r)}
-              className="text-xs shrink-0"
-            >
-              {r || "All Roles"}
-            </Button>
-          ))}
-        </div>
-      </div>
+      </Toolbar>
 
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="p-8 space-y-3">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="h-14 rounded-lg bg-muted/40 animate-pulse" />
-              ))}
-            </div>
-          ) : error ? (
-            <div className="p-8 text-center text-destructive text-sm flex items-center justify-center gap-2">
-              <AlertCircle className="h-4 w-4" /> Failed to load users.
-            </div>
-          ) : users.length === 0 ? (
-            <div className="p-12 text-center text-muted-foreground text-sm">
-              No user accounts found matching your filter criteria.
-            </div>
-          ) : (
-            <div className="w-full overflow-x-auto">
-              <table className="w-full text-left text-sm min-w-[600px]">
-              <thead className="border-b bg-muted/40 text-xs font-semibold text-muted-foreground uppercase">
-                <tr>
-                  <th className="p-4">User</th>
-                  <th className="p-4">Phone</th>
-                  <th className="p-4">Role</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4">Joined</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-muted/20 transition-colors">
-                    <td className="p-4 font-semibold text-foreground">{u.name}</td>
-                    <td className="p-4 font-mono text-xs text-muted-foreground">{u.phone}</td>
-                    <td className="p-4">
-                      <Badge variant="outline" className="text-[11px] font-semibold">
-                        {u.role}
-                      </Badge>
-                    </td>
-                    <td className="p-4">
-                      <Badge
-                        variant={u.status === "ACTIVE" ? "outline" : "destructive"}
-                        className={
-                          u.status === "ACTIVE"
-                            ? "bg-emerald-50 text-emerald-700 border-emerald-300 text-[10px]"
-                            : "text-[10px]"
-                        }
-                      >
-                        {u.status}
-                      </Badge>
-                    </td>
-                    <td className="p-4 text-xs text-muted-foreground">
-                      {new Date(u.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="p-4 text-right">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleToggleSuspension(u)}
-                        className={`text-xs ${
-                          u.status === "ACTIVE"
-                            ? "text-destructive hover:bg-destructive/10"
-                            : "text-emerald-600 hover:bg-emerald-50"
-                        }`}
-                      >
-                        {u.status === "ACTIVE" ? (
-                          <>
-                            <UserX className="mr-1 h-3.5 w-3.5" /> Suspend
-                          </>
-                        ) : (
-                          <>
-                            <UserCheck className="mr-1 h-3.5 w-3.5" /> Restore
-                          </>
-                        )}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <ListState
+        query={query}
+        count={rows.length}
+        empty={{ title: "No accounts match", note: "Clear the search or pick a wider filter." }}
+      >
+        <DataTable
+          label="Users"
+          rows={rows}
+          rowKey={(u) => u.id}
+          onOpen={(u) => setSelectedId(u.id)}
+          columns={[
+            { header: "Phone", className: "w-44 font-semibold tabular-nums", cell: (u) => u.phone },
+            {
+              header: "Name or email",
+              cell: (u) => knownName(u) ?? <span className="text-muted-foreground">Not given</span>,
+            },
+            { header: "Role", className: "w-28", cell: (u) => sentence(u.role) },
+            { header: "Status", className: "w-32", cell: (u) => <StateBadge value={u.status} /> },
+            { header: "Joined", className: "hidden w-32 lg:table-cell", cell: (u) => formatDate(u.createdAt) },
+          ]}
+          stacked={(u) => ({
+            title: label(u),
+            meta: label(u) === u.phone ? sentence(u.role) : `${sentence(u.role)}, ${u.phone}`,
+            aside: u.status !== "ACTIVE" ? <StateBadge value={u.status} /> : null,
+          })}
+        />
+      </ListState>
 
-      <ConfirmDialog
-        open={suspendModalOpen}
-        onOpenChange={setSuspendModalOpen}
-        title={selectedUser?.status === "ACTIVE" ? "Suspend User Account?" : "Restore User Account?"}
-        description={
-          selectedUser?.status === "ACTIVE"
-            ? `Are you sure you want to suspend ${selectedUser?.name}? They will not be able to log in or create bookings.`
-            : `Are you sure you want to restore access for ${selectedUser?.name}?`
-        }
-        confirmText={suspendMutation.isPending ? "Processing..." : "Confirm Action"}
-        variant={selectedUser?.status === "ACTIVE" ? "destructive" : "default"}
-        onConfirm={() => suspendMutation.mutate()}
-      />
+      <DetailSheet
+        open={Boolean(selected)}
+        onClose={() => setSelectedId(null)}
+        title={selected ? label(selected) : ""}
+        description={selected ? sentence(selected.role) : undefined}
+      >
+        {selected && (
+          <>
+            <Facts
+              items={[
+                ["Phone", <a key="p" className="underline" href={`tel:${selected.phone}`}>{selected.phone}</a>],
+                ["Phone confirmed", selected.phoneVerified ? "Yes" : "No"],
+                ["Email", selected.email],
+                ["Status", <StateBadge key="s" value={selected.status} />],
+                ["Language", selected.preferredLanguage],
+                ["Joined", formatDateTime(selected.createdAt)],
+                ["Last signed in", selected.lastLoginAt ? formatDateTime(selected.lastLoginAt) : "Never recorded"],
+                ["User id", <span key="id" className="text-sm">{selected.id}</span>],
+              ]}
+            />
+            <div className="mt-6">
+              <SuspendControl key={selected.id} userId={selected.id} status={selected.status} name={label(selected)} />
+            </div>
+          </>
+        )}
+      </DetailSheet>
     </div>
   );
 }

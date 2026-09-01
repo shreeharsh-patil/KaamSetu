@@ -17,6 +17,7 @@ export const API_ENDPOINTS = {
     LIST: "/categories",
     DETAIL: (slug: string) => `/categories/${slug}`,
     SKILLS: (categoryId: string) => `/categories/${categoryId}/skills`,
+    PRICE_GUIDE: "/categories/price-guide",
   },
   JOBS: {
     LIST: "/jobs",
@@ -27,6 +28,7 @@ export const API_ENDPOINTS = {
     ARRIVE: (id: string) => `/jobs/${id}/arrive`,
     START: (id: string) => `/jobs/${id}/start`,
     COMPLETE: (id: string) => `/jobs/${id}/complete`,
+    EVENTS: (id: string) => `/jobs/${id}/events`,
     MATCHING_STATUS: (id: string) => `/jobs/${id}/matching-status`,
   },
   OFFERS: {
@@ -36,14 +38,20 @@ export const API_ENDPOINTS = {
     DECLINE: (id: string) => `/offers/${id}/reject`,
   },
   WORKERS: {
-    NEARBY: "/workers/nearby",
+    LIST: "/workers",
     PROFILE: (id: string) => `/workers/${id}`,
     AVAILABILITY: "/workers/me/availability",
     ENROLL: "/workers/enroll",
     ME: "/workers/me",
+    GOAL: "/workers/me/goal",
+    SERVICE_RADIUS: "/workers/me/service-radius",
   },
   CUSTOMERS: {
     ME: "/customers/me",
+    ADDRESSES: "/customers/me/addresses",
+    ADDRESS: (id: string) => `/customers/me/addresses/${id}`,
+    SAVED_WORKERS: "/customers/me/saved-workers",
+    SAVED_WORKER: (workerId: string) => `/customers/me/saved-workers/${workerId}`,
   },
   UPLOADS: {
     PRESIGN: "/uploads/presign",
@@ -75,6 +83,20 @@ export const API_ENDPOINTS = {
     LIST: "/notifications",
     MARK_READ: (id: string) => `/notifications/${id}/read`,
     MARK_ALL_READ: "/notifications/read-all",
+  },
+  DISPUTES: {
+    CREATE: "/disputes",
+    MINE: "/disputes/me",
+  },
+  REPORTS: {
+    CREATE: "/reports",
+    MINE: "/reports/me",
+    LIST: "/reports",
+    UPDATE: (id: string) => `/reports/${id}`,
+  },
+  VERIFICATION: {
+    SUBMIT: "/verification/requests",
+    MINE: "/verification/requests/me",
   },
   ADMIN: {
     STATS: "/admin/stats",

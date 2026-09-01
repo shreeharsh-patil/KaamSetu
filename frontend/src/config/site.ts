@@ -1,10 +1,9 @@
 export const siteConfig = {
   name: "KaamSetu",
-  title: "KaamSetu | Hyperlocal Marketplace",
+  title: "KaamSetu: skilled workers near you",
   description:
-    "India's voice-first hyperlocal marketplace connecting skilled professionals—electricians, plumbers, carpenters, technicians—with verified customers.",
+    "Plumbers, electricians, carpenters and more, near you. Say what's wrong in your own language and a skilled worker comes over.",
   url: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-  ogImage: "/og-image.png",
   locale: "en-IN",
   supportedLocales: ["en", "hi", "mr", "gu", "ta", "te", "bn"],
   links: {

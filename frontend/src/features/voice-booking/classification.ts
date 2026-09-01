@@ -8,11 +8,14 @@ import type { JobClassification, ResolvedVoiceBooking } from "./types";
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, " ").trim();
 const categoryAliases: Record<string, string[]> = { electrical: ["electrician"] };
 
+// Words that appear in many skill names. On their own they say nothing about which skill is meant.
+const genericWords = new Set(["repair", "repairs", "installation", "service", "services", "servicing", "fitting", "work"]);
+
 export function resolveSkills(suggestions: string[], skills: ServiceSkill[]): ServiceSkill[] {
   return skills.filter((skill) => suggestions.some((suggestion) => {
     const expected = normalize(suggestion);
     const candidate = `${normalize(skill.name)} ${normalize(skill.slug)}`;
-    return expected.length >= 3 && (candidate.includes(expected) || expected.split(" ").some((word) => word.length > 3 && candidate.includes(word)));
+    return expected.length >= 3 && (candidate.includes(expected) || expected.split(" ").some((word) => word.length > 3 && !genericWords.has(word) && candidate.includes(word)));
   }));
 }
 
@@ -54,7 +57,9 @@ export function deriveConciseTitle(transcript: string, classification: JobClassi
   if (usefulTitle(classification.title)) return classification.title.trim();
   const lower = transcript.toLowerCase();
   if (/kitchen.*sink.*(leak|drip)|sink.*(leak|drip)/.test(lower)) return "Kitchen sink leaking";
-  if (/bathroom.*(tap|pipe).*(leak|drip)|tap.*(leak|drip)/.test(lower)) return "Bathroom tap leaking";
+  if (/bathroom.*(tap|pipe).*(leak|drip)/.test(lower)) return "Bathroom tap leaking";
+  if (/kitchen.*tap.*(leak|drip)/.test(lower)) return "Kitchen tap leaking";
+  if (/\btap\b.*(leak|drip)/.test(lower)) return "Tap leaking";
   if (/fan.*(not working|stopped|broken)/.test(lower)) return "Fan not working";
   if (/(pipe|leak|plumb)/.test(lower)) return "Plumbing repair needed";
   if (/(wire|switch|electric|light)/.test(lower)) return "Electrical repair needed";
@@ -86,7 +91,8 @@ export function classificationToDraft(result: ResolvedVoiceBooking, address?: Cu
     title: serviceOnlyRequest ? "" : deriveConciseTitle(result.transcript, c),
     description: serviceOnlyRequest ? "" : (c.description?.trim() || result.transcript.trim()),
     urgency: c.urgency ?? "FLEXIBLE", timingOption: c.timingIntent ?? "ASAP",
-    scheduledAt: c.scheduledAt, estimatedPrice: c.estimatedPrice,
+    // The classifier's price is a placeholder, not a quote, so it is not carried into the booking.
+    scheduledAt: c.scheduledAt,
     ...defaultAddressToDraft(address),
     updatedAt: new Date().toISOString(),
   };

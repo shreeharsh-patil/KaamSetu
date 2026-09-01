@@ -9,12 +9,17 @@ import {
   removeWorkerSkill,
   getPublicWorkerProfile,
   enrollWorker,
+  updateWorkerGoal,
+  listDirectoryWorkers,
 } from './worker-profile.controller.js';
 import { authenticate, requireRole } from '../../middlewares/auth.middleware.js';
 import { asyncHandler } from '../../utils/async-handler.js';
 import { UserRole } from '@kaamsetu/types';
 
 export const workerRoutes = Router();
+
+// Public worker directory
+workerRoutes.get('/', asyncHandler(listDirectoryWorkers));
 
 // Controlled CUSTOMER -> WORKER transition. The payload cannot select a staff role.
 workerRoutes.post(
@@ -45,6 +50,13 @@ workerRoutes.put(
   authenticate(),
   requireRole(UserRole.WORKER),
   asyncHandler(updateWorkerServiceRadius)
+);
+
+workerRoutes.put(
+  '/me/goal',
+  authenticate(),
+  requireRole(UserRole.WORKER),
+  asyncHandler(updateWorkerGoal)
 );
 
 workerRoutes.post('/me/skills', authenticate(), requireRole(UserRole.WORKER), asyncHandler(addWorkerSkill));

@@ -3,34 +3,21 @@ import { Container } from "@/components/layout/container";
 
 export function LoadingSkeleton() {
   return (
-    <div className="py-8 w-full" aria-busy="true" aria-live="polite">
-      <Container className="space-y-6">
-        {/* Header skeleton */}
-        <div className="space-y-2 border-b pb-6">
-          <Skeleton className="h-8 w-64" />
-          <Skeleton className="h-4 w-96 max-w-full" />
-        </div>
-
-        {/* Content grid skeleton */}
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-lg border p-5 space-y-3">
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-9 w-28 mt-4" />
-          </div>
-          <div className="rounded-lg border p-5 space-y-3">
-            <Skeleton className="h-5 w-36" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
-            <Skeleton className="h-9 w-28 mt-4" />
-          </div>
-          <div className="rounded-lg border p-5 space-y-3 sm:col-span-2 lg:col-span-1">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-4/5" />
-            <Skeleton className="h-9 w-28 mt-4" />
-          </div>
+    <div className="w-full py-8" aria-busy="true" aria-live="polite">
+      <span className="sr-only">Loading</span>
+      <Container>
+        <Skeleton className="h-9 w-56" />
+        <Skeleton className="mt-5 h-44 w-full rounded-[28px]" />
+        <div className="mt-6 divide-y divide-border rounded-2xl bg-card px-5">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-4 py-4">
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-4 w-1/2" />
+                <Skeleton className="h-3 w-1/3" />
+              </div>
+              <Skeleton className="h-6 w-16 rounded-full" />
+            </div>
+          ))}
         </div>
       </Container>
     </div>

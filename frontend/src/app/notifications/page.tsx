@@ -1,12 +1,12 @@
-"use client";
-
-import { Container } from "@/components/layout/container";
+import type { Metadata } from "next";
 import { NotificationCenter } from "@/components/notifications/notification-center";
+
+export const metadata: Metadata = { title: "Notifications" };
 
 export default function NotificationsPage() {
   return (
-    <Container className="py-6 max-w-2xl space-y-4">
+    <div className="mx-auto w-full max-w-2xl">
       <NotificationCenter />
-    </Container>
+    </div>
   );
 }

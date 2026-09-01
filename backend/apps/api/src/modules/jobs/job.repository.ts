@@ -64,6 +64,9 @@ export class MongoJobRepository implements IJobRepository {
       urgency: data.urgency,
       estimatedPrice: data.estimatedPrice ?? null,
       status: data.status ?? JobStatus.DRAFT,
+      preferredWorkerId: data.preferredWorkerId
+        ? new Types.ObjectId(data.preferredWorkerId)
+        : null,
       images: (data.images || []).map((img) => ({
         key: img.key,
         width: img.width,

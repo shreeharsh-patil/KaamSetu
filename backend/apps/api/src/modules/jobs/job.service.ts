@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import {
   UserRole,
   JobStatus,
@@ -6,12 +7,16 @@ import {
   type IJobEventEntity,
   type CursorPage,
   type ListJobsFilters,
+  NotificationType,
 } from '@kaamsetu/types';
 import type {
   CreateJobInputDto,
   UpdateJobInputDto,
 } from '@kaamsetu/validation';
 import { IJobRepository, jobRepository } from './job.repository.js';
+import { JobModel } from './job.model.js';
+import { WorkerProfileModel } from '../worker-profiles/worker-profile.model.js';
+import { toWorkerUserId } from '../worker-profiles/resolve-worker-user-id.js';
 import {
   IJobEventRepository,
   jobEventRepository,
@@ -36,6 +41,7 @@ import {
   ConflictError,
 } from '../../errors/index.js';
 import { logger } from '../../config/index.js';
+import { notifyAboutJob } from '../notifications/job-notifications.js';
 import { RealtimeGateway, realtimeGateway } from '../../realtime/index.js';
 import { matchingService } from '../matching/matching.service.js';
 
@@ -77,6 +83,29 @@ export class JobService {
   }
 
   /**
+   * Keeps the worker's public "jobs completed" figure in step with real jobs.
+   * $max of a fresh count is safe to repeat and never lowers imported history.
+   */
+  private async syncCompletedJobsCount(workerId: string): Promise<void> {
+    try {
+      const completed = await JobModel.countDocuments({
+        assignedWorkerId: new Types.ObjectId(workerId),
+        status: JobStatus.COMPLETED,
+        deletedAt: null,
+      }).exec();
+      await WorkerProfileModel.updateOne(
+        { userId: new Types.ObjectId(workerId) },
+        { $max: { 'stats.completedJobs': completed } }
+      ).exec();
+    } catch (err) {
+      logger.warn(
+        { err: err instanceof Error ? err.message : String(err), workerId },
+        'Could not update completed jobs count'
+      );
+    }
+  }
+
+  /**
    * Create a new job document and record immutable creation event.
    */
   async createJob(
@@ -109,6 +138,9 @@ export class JobService {
       estimatedPrice: input.estimatedPrice,
       images: input.images,
       status: initialStatus,
+      preferredWorkerId: input.preferredWorkerId
+        ? await toWorkerUserId(input.preferredWorkerId)
+        : null,
     });
 
     // Record creation event
@@ -342,6 +374,26 @@ export class JobService {
       metadata: reason ? { reason } : undefined,
     });
 
+    const payload = {
+      jobId: job.id,
+      previousStatus: job.status,
+      newStatus: JobStatus.CANCELLED,
+      updatedAt: new Date().toISOString(),
+    };
+    this.realtime.emitToJob(job.id, 'job.status.changed', payload);
+    // Tell everyone involved except the person who cancelled: a worker may already be travelling.
+    for (const userId of [job.customerId, job.assignedWorkerId]) {
+      if (!userId || userId === user.id) continue;
+      this.realtime.emitToUser(userId, 'job.status.changed', payload);
+      notifyAboutJob(
+        userId,
+        NotificationType.JOB_STATUS,
+        'Job cancelled',
+        `"${job.title}" was cancelled.${reason ? ` Reason: ${reason}` : ''}`,
+        { jobId: job.id }
+      );
+    }
+
     return updated;
   }
 
@@ -393,6 +445,9 @@ export class JobService {
     };
     this.realtime.emitToJob(job.id, 'job.status.changed', payload);
     this.realtime.emitToUser(job.customerId, 'job.status.changed', payload);
+    notifyAboutJob(job.customerId, NotificationType.JOB_STATUS, 'Your worker is on the way', `They have set off for "${job.title}".`, {
+      jobId: job.id,
+    });
 
     return updated;
   }
@@ -434,6 +489,9 @@ export class JobService {
     };
     this.realtime.emitToJob(job.id, 'job.status.changed', payload);
     this.realtime.emitToUser(job.customerId, 'job.status.changed', payload);
+    notifyAboutJob(job.customerId, NotificationType.JOB_STATUS, 'Your worker has arrived', `They are here for "${job.title}".`, {
+      jobId: job.id,
+    });
 
     return updated;
   }
@@ -475,6 +533,9 @@ export class JobService {
     };
     this.realtime.emitToJob(job.id, 'job.status.changed', payload);
     this.realtime.emitToUser(job.customerId, 'job.status.changed', payload);
+    notifyAboutJob(job.customerId, NotificationType.JOB_STATUS, 'Work has started', `"${job.title}" is under way.`, {
+      jobId: job.id,
+    });
 
     return updated;
   }
@@ -526,6 +587,11 @@ export class JobService {
     };
     this.realtime.emitToJob(job.id, 'job.completed', completedPayload);
     this.realtime.emitToUser(job.customerId, 'job.completed', completedPayload);
+    notifyAboutJob(job.customerId, NotificationType.JOB_COMPLETED, 'Job done', `"${job.title}" is finished. Your receipt is ready.`, {
+      jobId: job.id,
+    });
+
+    await this.syncCompletedJobsCount(workerId);
 
     // Record immutable ledger entry for job revenue if price is set
     if (job.estimatedPrice && job.estimatedPrice > 0) {

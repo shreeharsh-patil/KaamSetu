@@ -1,24 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { MapPin, Loader2 } from "lucide-react";
+import { Crosshair } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export interface CurrentLocationButtonProps {
   onLocationFound: (coords: { latitude: number; longitude: number }) => void;
   className?: string;
 }
 
-export function CurrentLocationButton({
-  onLocationFound,
-  className,
-}: CurrentLocationButtonProps) {
+export function CurrentLocationButton({ onLocationFound, className }: CurrentLocationButtonProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleDetect = () => {
     if (typeof window === "undefined" || !navigator.geolocation) {
-      setError("Geolocation is not supported by your browser.");
+      setError("This browser cannot share your location.");
       return;
     }
 
@@ -28,39 +26,37 @@ export function CurrentLocationButton({
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLoading(false);
-        onLocationFound({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        });
+        onLocationFound({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
       },
       (err) => {
         setLoading(false);
-        setError(`Could not retrieve GPS coordinates: ${err.message}`);
+        setError(
+          err.code === err.PERMISSION_DENIED
+            ? "Location is blocked. Allow it in your browser settings, or choose your town below."
+            : "We could not find your location. Try again, or choose your town below."
+        );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
     );
   };
 
   return (
-    <div className="space-y-1 w-full">
+    <div className="w-full space-y-1.5">
       <Button
         type="button"
         variant="outline"
         onClick={handleDetect}
-        disabled={loading}
-        className={`w-full justify-center gap-2 border-dashed border-primary/40 bg-primary/5 hover:bg-primary/10 text-primary ${className}`}
+        isLoading={loading}
+        leftIcon={<Crosshair className="h-5 w-5" />}
+        className={cn("w-full", className)}
       >
-        {loading ? (
-          <>
-            <Loader2 className="h-4 w-4 animate-spin" /> Detecting Your GPS Location...
-          </>
-        ) : (
-          <>
-            <MapPin className="h-4 w-4" /> Use My Current Location
-          </>
-        )}
+        {loading ? "Finding you" : "Use my current location"}
       </Button>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

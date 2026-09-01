@@ -1,13 +1,19 @@
+import type { DirectoryWorker } from "@/features/workers/directory";
+
 export interface WorkerReview {
   id: string;
-  customerName: string;
-  customerAvatar?: string;
   overallRating: number;
-  qualityRating: number;
-  punctualityRating: number;
-  communicationRating: number;
+  /** Only set when the customer scored it. */
+  qualityRating?: number;
+  punctualityRating?: number;
+  communicationRating?: number;
   comment: string;
   createdAt: string;
+}
+
+export interface ReviewPage {
+  reviews: WorkerReview[];
+  nextCursor: string | null;
 }
 
 export interface CreateReviewInput {
@@ -20,22 +26,21 @@ export interface CreateReviewInput {
 }
 
 export interface PublicWorkerProfile {
+  /** Worker profile id. */
   id: string;
   name: string;
-  avatarUrl?: string;
+  photoUrl: string | null;
+  bio: string | null;
   isVerified: boolean;
-  category: string;
-  skills: string[];
-  experienceYears: number;
+  category: { name: string; slug: string } | null;
+  skills: Array<{ name: string; years: number; verified: boolean }>;
   languages: string[];
-  averageRating: number;
-  totalReviews: number;
-  completedJobsCount: number;
-  approximateLocality: string;
-  basePricing?: {
-    visitCharge: number;
-    hourlyRate?: number;
-  };
-  bio?: string;
-  reviews: WorkerReview[];
+  city: string | null;
+  radiusKm: number | null;
+  hourlyRate: number | null;
+  rateNote: string | null;
+  rating: { average: number; count: number };
+  completedJobs: number;
+  availability: DirectoryWorker["availabilityStatus"] | null;
+  portfolio: Array<{ id: string; title: string; description: string | null; imageUrl: string }>;
 }

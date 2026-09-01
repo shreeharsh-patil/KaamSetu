@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Inbox } from "lucide-react";
+import { ToolArt } from "@/components/three/tool-art";
 import { Button } from "@/components/ui/button";
 
 export interface EmptyStateProps {
@@ -10,29 +10,25 @@ export interface EmptyStateProps {
   onAction?: () => void;
 }
 
-export function EmptyState({
-  title,
-  description,
-  icon,
-  actionLabel,
-  onAction,
-}: EmptyStateProps) {
+export function EmptyState({ title, description, icon, actionLabel, onAction }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center p-8 text-center max-w-md mx-auto rounded-xl border border-dashed border-border bg-card">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground mb-4">
-        {icon || <Inbox className="h-6 w-6" />}
-      </div>
-
-      <h3 className="text-lg font-semibold text-foreground">{title}</h3>
-      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
-
-      {actionLabel && onAction && (
-        <div className="mt-6">
-          <Button onClick={onAction} variant="default" size="sm">
+    <div className="flex w-full flex-col items-start gap-4 rounded-2xl bg-card p-6 text-card-foreground sm:flex-row sm:items-center sm:p-8">
+      {icon ? (
+        <span aria-hidden="true" className="shrink-0 text-muted-foreground">
+          {icon}
+        </span>
+      ) : (
+        <ToolArt trade="general-handyman" sizes="96px" className="h-20 w-20 shrink-0" />
+      )}
+      <div className="min-w-0">
+        <h3 className="text-xl font-bold">{title}</h3>
+        <p className="mt-1 max-w-[55ch] text-muted-foreground">{description}</p>
+        {actionLabel && onAction && (
+          <Button onClick={onAction} className="mt-4">
             {actionLabel}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

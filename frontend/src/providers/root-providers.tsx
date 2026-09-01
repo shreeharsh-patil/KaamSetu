@@ -7,6 +7,8 @@ import { NetworkProvider } from "./network-provider";
 import { AuthProvider } from "@/features/auth/auth-context";
 import { I18nProvider } from "@/lib/i18n/i18n-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { Toaster } from "@/components/ui/toast";
+import { MotionRoot } from "@/components/motion";
 
 export function RootProviders({ children }: { children: ReactNode }) {
   return (
@@ -16,7 +18,10 @@ export function RootProviders({ children }: { children: ReactNode }) {
           <I18nProvider>
             <AuthProvider>
               <TooltipProvider delayDuration={200}>
-                {children}
+                <MotionRoot>
+                  {children}
+                  <Toaster />
+                </MotionRoot>
               </TooltipProvider>
             </AuthProvider>
           </I18nProvider>

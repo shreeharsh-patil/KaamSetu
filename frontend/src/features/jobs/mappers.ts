@@ -14,6 +14,12 @@ export function mapJobCreationFormToApi(form: JobCreationFormState, now = new Da
     return date;
   })();
   if (Number.isNaN(preferredTime.getTime()) || preferredTime <= now) throw new Error("Preferred time must be in the future");
+  // Saved addresses often already end with the locality: do not repeat it.
+  const line = form.addressLine.trim();
+  const locality = form.locality.trim();
+  // The town has its own field, so a locality that is only the town adds nothing.
+  const sameAsCity = locality.toLowerCase() === form.city.trim().toLowerCase();
+  const addressLine = sameAsCity || line.toLowerCase().endsWith(locality.toLowerCase()) ? line : [line, locality].filter(Boolean).join(", ");
   return {
     categoryId: form.categoryId,
     requiredSkills: form.requiredSkills,
@@ -21,12 +27,13 @@ export function mapJobCreationFormToApi(form: JobCreationFormState, now = new Da
     description: form.description.trim(),
     source: form.source ?? "APP",
     location: { type: "Point", coordinates: [form.longitude, form.latitude] },
-    address: { line: [form.addressLine.trim(), form.locality.trim()].filter(Boolean).join(", "), city: form.city.trim(), state: form.state.trim(), pincode: form.pincode.trim() },
+    address: { line: addressLine, city: form.city.trim(), state: form.state.trim(), pincode: form.pincode.trim() },
     preferredTime: preferredTime.toISOString(),
     urgency: form.urgency,
     ...(form.estimatedPrice ? { estimatedPrice: form.estimatedPrice } : {}),
     images: form.images,
     publishImmediately: true,
+    ...(form.preferredWorkerId ? { preferredWorkerId: form.preferredWorkerId } : {}),
   };
 }
 
@@ -38,6 +45,7 @@ export function mapApiJobToView(job: ApiJobView): Job {
     customer: { id: job.customer.id, name: job.customer.displayName, phone: job.customer.phoneNumber },
     worker: job.assignedWorker ? { id: job.assignedWorker.id, name: job.assignedWorker.displayName, phone: job.assignedWorker.phoneNumber, avatarUrl: job.assignedWorker.profilePhotoUrl ?? undefined, rating: job.assignedWorker.rating.average, totalReviews: job.assignedWorker.rating.count, skills: job.assignedWorker.skills, isVerified: job.assignedWorker.verificationStatus === "VERIFIED" } : undefined,
     category: job.category.name,
+    categorySlug: job.category.slug,
     title: job.title,
     description: job.description,
     urgency: job.urgency,
@@ -46,6 +54,7 @@ export function mapApiJobToView(job: ApiJobView): Job {
     images: job.images,
     status: job.status,
     estimatedPrice: job.estimatedPrice,
+    preferredWorkerId: job.preferredWorkerId,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };

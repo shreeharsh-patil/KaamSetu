@@ -52,6 +52,7 @@ export interface IWorkerProfileDocument extends Document {
     responseTimeMinutes?: number | null;
   };
   verificationStatus: WorkerVerificationStatus;
+  weeklyGoalPaise?: number | null;
   createdAt: Date;
   updatedAt: Date;
   deletedAt?: Date | null;
@@ -226,6 +227,12 @@ export const workerProfileSchema = new Schema<IWorkerProfileDocument>(
       default: WorkerVerificationStatus.UNVERIFIED,
       index: true,
     },
+    weeklyGoalPaise: {
+      type: Number,
+      default: null,
+      min: 0,
+      max: 100_000_000,
+    },
     deletedAt: {
       type: Date,
       default: null,
@@ -302,6 +309,7 @@ export function mapWorkerDocumentToEntity(doc: IWorkerProfileDocument): IWorkerP
     },
     completedJobsCount: doc.stats?.completedJobs ?? 0,
     verificationStatus: doc.verificationStatus,
+    weeklyGoalPaise: doc.weeklyGoalPaise ?? null,
     kycStatus:
       doc.verificationStatus === WorkerVerificationStatus.UNVERIFIED
         ? 'NOT_SUBMITTED'

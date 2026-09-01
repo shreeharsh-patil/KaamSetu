@@ -9,21 +9,29 @@
  * path depth, so `/customer/jobs/new` (exact) beats `/customer/jobs` (prefix).
  */
 import {
-  LayoutDashboard,
-  Plus,
-  Briefcase,
-  MessageSquare,
-  User,
+  Bell,
   BellRing,
-  IndianRupee,
-  Users,
-  ShieldCheck,
+  Bookmark,
+  Briefcase,
+  Calendar,
   ClipboardList,
   FileCheck,
+  Flag,
+  Home,
+  IndianRupee,
+  MapPin,
+  MessageSquare,
+  Overview,
+  Plus,
   Scale,
   ScrollText,
-  type LucideIcon,
-} from "lucide-react";
+  Search,
+  User,
+  Users,
+  Verified,
+  Wrench,
+  type IconType,
+} from "@/components/icons";
 
 export type NavRole = "CUSTOMER" | "WORKER" | "ADMIN";
 
@@ -33,7 +41,7 @@ export interface NavItem {
   /** Translation key; falls back to `fallback` label. */
   labelKey: string;
   fallback: string;
-  icon: LucideIcon;
+  icon: IconType;
   match: "exact" | "prefix";
 }
 
@@ -48,34 +56,44 @@ export interface RoleNavigation {
   sections: NavSection[];
   /** Mobile bottom navigation subset (max 5 destinations). */
   mobileHrefs: string[];
-  /** Sidebar footer links (help etc.). Rendered only if configured. */
-  footerItems: NavItem[];
+  /** The one thing this role comes to do: raised in the middle of the mobile bar. */
+  mobileAction?: string;
 }
 
 const customerNavigation: RoleNavigation = {
   sections: [
     {
-      labelKey: "nav.section.main",
-      fallbackLabel: "Main",
+      labelKey: "nav.section.bookings",
+      fallbackLabel: "Bookings",
       items: [
-        { href: "/customer", labelKey: "nav.dashboard", fallback: "Dashboard", icon: LayoutDashboard, match: "exact" },
-        { href: "/customer/jobs/new", labelKey: "nav.bookService", fallback: "Book Service", icon: Plus, match: "exact" },
-        { href: "/customer/jobs", labelKey: "nav.myJobs", fallback: "My Jobs", icon: Briefcase, match: "prefix" },
-        // Shared conversation list — /customer/messages redirects to /messages.
+        { href: "/customer", labelKey: "nav.home", fallback: "Home", icon: Home, match: "exact" },
+        { href: "/customer/jobs/new", labelKey: "nav.bookWorker", fallback: "Book a worker", icon: Plus, match: "exact" },
+        { href: "/customer/jobs", labelKey: "nav.myJobs", fallback: "My jobs", icon: Briefcase, match: "prefix" },
         { href: "/messages", labelKey: "nav.messages", fallback: "Messages", icon: MessageSquare, match: "prefix" },
+        { href: "/notifications", labelKey: "nav.notifications", fallback: "Notifications", icon: Bell, match: "prefix" },
+      ],
+    },
+    {
+      labelKey: "nav.section.workers",
+      fallbackLabel: "Workers",
+      items: [
+        { href: "/workers", labelKey: "nav.findWorkers", fallback: "Find workers", icon: Search, match: "prefix" },
+        { href: "/customer/saved", labelKey: "nav.saved", fallback: "Saved workers", icon: Bookmark, match: "prefix" },
+        { href: "/prices", labelKey: "nav.prices", fallback: "What jobs cost", icon: IndianRupee, match: "prefix" },
       ],
     },
     {
       labelKey: "nav.section.account",
       fallbackLabel: "Account",
       items: [
+        { href: "/customer/addresses", labelKey: "nav.addresses", fallback: "Addresses", icon: MapPin, match: "prefix" },
+        { href: "/customer/disputes", labelKey: "nav.disputes", fallback: "Disputes", icon: Scale, match: "prefix" },
         { href: "/customer/profile", labelKey: "nav.profile", fallback: "Profile", icon: User, match: "prefix" },
-        // No "Saved Addresses" item: no such route/API exists yet.
       ],
     },
   ],
   mobileHrefs: ["/customer", "/customer/jobs", "/messages", "/customer/profile"],
-  footerItems: [],
+  mobileAction: "/customer/jobs/new",
 };
 
 const workerNavigation: RoleNavigation = {
@@ -84,50 +102,51 @@ const workerNavigation: RoleNavigation = {
       labelKey: "nav.section.work",
       fallbackLabel: "Work",
       items: [
-        { href: "/worker", labelKey: "nav.overview", fallback: "Overview", icon: LayoutDashboard, match: "exact" },
-        { href: "/worker/offers", labelKey: "nav.jobOffers", fallback: "Job Offers", icon: BellRing, match: "prefix" },
-        { href: "/worker/jobs", labelKey: "nav.activeWork", fallback: "Active Jobs", icon: Briefcase, match: "prefix" },
+        { href: "/worker", labelKey: "nav.home", fallback: "Home", icon: Home, match: "exact" },
+        { href: "/worker/offers", labelKey: "nav.offers", fallback: "Offers", icon: BellRing, match: "prefix" },
+        { href: "/worker/jobs", labelKey: "nav.myJobs", fallback: "My jobs", icon: Briefcase, match: "prefix" },
+        { href: "/worker/schedule", labelKey: "nav.schedule", fallback: "Schedule", icon: Calendar, match: "prefix" },
         { href: "/messages", labelKey: "nav.messages", fallback: "Messages", icon: MessageSquare, match: "prefix" },
+        { href: "/notifications", labelKey: "nav.notifications", fallback: "Notifications", icon: Bell, match: "prefix" },
       ],
     },
     {
-      labelKey: "nav.section.earningsAccount",
-      fallbackLabel: "Earnings & Account",
+      labelKey: "nav.section.account",
+      fallbackLabel: "Account",
       items: [
         { href: "/worker/earnings", labelKey: "nav.earnings", fallback: "Earnings", icon: IndianRupee, match: "prefix" },
+        { href: "/worker/verification", labelKey: "nav.verification", fallback: "Verification", icon: Verified, match: "prefix" },
         { href: "/worker/profile", labelKey: "nav.profile", fallback: "Profile", icon: User, match: "prefix" },
       ],
     },
   ],
   mobileHrefs: ["/worker", "/worker/offers", "/worker/jobs", "/messages", "/worker/earnings"],
-  footerItems: [],
 };
 
 const adminNavigation: RoleNavigation = {
   sections: [
     {
-      labelKey: "nav.section.operations",
-      fallbackLabel: "Operations",
+      labelKey: "nav.section.queue",
+      fallbackLabel: "Needs a decision",
       items: [
-        { href: "/admin", labelKey: "nav.overview", fallback: "Overview", icon: LayoutDashboard, match: "exact" },
-        { href: "/admin/users", labelKey: "nav.users", fallback: "Users", icon: Users, match: "prefix" },
-        { href: "/admin/workers", labelKey: "nav.workers", fallback: "Workers", icon: ShieldCheck, match: "prefix" },
-        { href: "/admin/jobs", labelKey: "nav.jobs", fallback: "Jobs", icon: ClipboardList, match: "prefix" },
+        { href: "/admin", labelKey: "nav.overview", fallback: "Overview", icon: Overview, match: "exact" },
         { href: "/admin/verifications", labelKey: "nav.verifications", fallback: "Verifications", icon: FileCheck, match: "prefix" },
+        { href: "/admin/disputes", labelKey: "nav.disputes", fallback: "Disputes", icon: Scale, match: "prefix" },
+        { href: "/admin/reports", labelKey: "nav.reports", fallback: "Reports", icon: Flag, match: "prefix" },
       ],
     },
     {
-      labelKey: "nav.section.governance",
-      fallbackLabel: "Governance",
+      labelKey: "nav.section.records",
+      fallbackLabel: "Records",
       items: [
-        { href: "/admin/disputes", labelKey: "nav.disputes", fallback: "Disputes", icon: Scale, match: "prefix" },
-        { href: "/admin/audit", labelKey: "nav.auditLogs", fallback: "Audit Logs", icon: ScrollText, match: "prefix" },
-        // No Reports / Categories admin routes exist yet — not added.
+        { href: "/admin/jobs", labelKey: "nav.jobs", fallback: "Jobs", icon: ClipboardList, match: "prefix" },
+        { href: "/admin/workers", labelKey: "nav.workers", fallback: "Workers", icon: Wrench, match: "prefix" },
+        { href: "/admin/users", labelKey: "nav.users", fallback: "Users", icon: Users, match: "prefix" },
+        { href: "/admin/audit", labelKey: "nav.auditLogs", fallback: "Audit log", icon: ScrollText, match: "prefix" },
       ],
     },
   ],
-  mobileHrefs: ["/admin", "/admin/users", "/admin/jobs", "/admin/disputes"],
-  footerItems: [],
+  mobileHrefs: ["/admin", "/admin/verifications", "/admin/disputes", "/admin/reports", "/admin/jobs"],
 };
 
 export const dashboardNavigation: Record<NavRole, RoleNavigation> = {

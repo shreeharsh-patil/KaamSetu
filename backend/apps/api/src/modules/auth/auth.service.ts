@@ -312,8 +312,8 @@ export class AuthService {
       await this.sessionRepo.revokeFamily(session.familyId);
       logger.error(
         {
-          userId: session.userId,
-          sessionId: session._id,
+          userId: session.userId.toString(),
+          sessionId: session._id.toString(),
           familyId: session.familyId,
         },
         'SECURITY ALERT: Refresh token reuse detected! Compromised family revoked.'

@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { AppFooter } from "./app-footer";
 
-const DASHBOARD_ROOTS = ["/customer", "/worker", "/admin", "/messages"];
+const DASHBOARD_ROOTS = ["/customer", "/worker", "/admin", "/messages", "/notifications"];
 
 const AUTH_ROOTS = ["/login", "/signup", "/verify-otp", "/complete-profile"];
 
