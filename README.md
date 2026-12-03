@@ -386,7 +386,7 @@ kaamsetu/
 ### Prerequisites
 
 - **Runtime**: Node.js >= 22.0.0
-- **Package Manager**: pnpm >= 9.0.0
+- **Package Manager**: Use the root `packageManager` pin (`pnpm@11.21.0`) and npm for the frontend.
 - **Databases**: MongoDB 7.0+ (Replica Set enabled for transactions) and Redis 7.0+
 - **Container Engine** (Optional): Docker & Docker Compose
 
@@ -407,7 +407,9 @@ docker compose up --build -d
 # 3. Verify service health
 docker compose ps
 
-# 4. Launch Next.js frontend
+# 4. Configure and launch the Next.js frontend
+cp frontend/.env.example frontend/.env.local
+npm --prefix frontend ci
 pnpm dev:frontend
 ```
 
