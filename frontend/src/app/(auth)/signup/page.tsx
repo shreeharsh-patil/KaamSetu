@@ -77,7 +77,7 @@ function SignupContent() {
         role,
       });
 
-      const targetUrl = `/verify-otp${redirect ? `?redirect=${encodeURIComponent(redirect)}` : ""}`;
+      const targetUrl = `/verify-otp?signup=1${redirect ? `&redirect=${encodeURIComponent(redirect)}` : ""}`;
       router.push(targetUrl);
     } catch (err) {
       if (err instanceof ApiError) {

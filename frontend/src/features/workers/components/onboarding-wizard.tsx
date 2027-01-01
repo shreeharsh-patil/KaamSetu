@@ -68,7 +68,7 @@ export function OnboardingWizard() {
       setDraft(next);
       setReady(true);
     };
-    const fresh = { ...INITIAL_DRAFT, displayName: user.fullName ?? "" };
+    const fresh = { ...INITIAL_DRAFT, displayName: user.fullName?.startsWith("+") ? "" : (user.fullName ?? "") };
     if (user.role !== "WORKER") return start(fresh);
     workersApi.me().then(
       (profile) => start(profile.onboardingComplete ? draftFromProfile(profile) : fresh),

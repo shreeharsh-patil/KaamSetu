@@ -31,9 +31,9 @@ export default function CustomerProfilePage() {
   if (!user) return null;
 
   // The sign-in record falls back to the phone number when it has no name.
-  const realName = [profile.data?.fullName, profile.data?.displayName, user.fullName]
+  const realName = [user.fullName, profile.data?.displayName]
     .map((value) => value?.trim())
-    .find((value) => value && !value.startsWith("+"));
+    .find((value) => value && !value.startsWith("+") && value !== "Customer");
   const name = realName || "Add your name";
   const language = user.preferredLanguage?.toLowerCase() ?? "en";
   const details = [

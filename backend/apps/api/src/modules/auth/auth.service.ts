@@ -1,5 +1,9 @@
 import { randomUUID } from 'crypto';
 import { IUserRepository, userRepository } from '../users/user.repository.js';
+import {
+  ICustomerProfileRepository,
+  customerProfileRepository,
+} from '../customer-profiles/customer-profile.repository.js';
 import { ISessionRepository, sessionRepository } from '../sessions/session.repository.js';
 import { OTPService, otpService } from '../otp/otp.service.js';
 import {
@@ -43,7 +47,8 @@ export class AuthService {
   constructor(
     private readonly userRepo: IUserRepository = userRepository,
     private readonly sessionRepo: ISessionRepository = sessionRepository,
-    private readonly otpSvc: OTPService = otpService
+    private readonly otpSvc: OTPService = otpService,
+    private readonly customerRepo: ICustomerProfileRepository = customerProfileRepository
   ) {}
 
   async requestOtp(
@@ -236,6 +241,12 @@ export class AuthService {
     if (!updated) {
       throw new NotFoundError('Failed to update user profile');
     }
+
+    // Workers see the customer profile's name on a booking, so keep it in step.
+    // Does nothing when no customer profile exists yet.
+    await this.customerRepo.updateByUserId(userId, {
+      displayName: `${input.firstName.trim()} ${input.lastName.trim()}`,
+    });
 
     logger.info({ userId }, 'User completed profile');
     return updated;

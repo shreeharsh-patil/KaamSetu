@@ -19,8 +19,10 @@ function VerifyOtpContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirect = safeRedirect(searchParams.get("redirect"));
+  // Sign-up has its own endpoint: it saves the name, email and role already typed in.
+  const isSignup = searchParams.get("signup") === "1";
 
-  const { pendingPhone, setPendingPhone, verifyOtp, requestOtp, user } = useAuth();
+  const { pendingPhone, setPendingPhone, verifyOtp, signupVerifyOtp, requestOtp, user } = useAuth();
   const [mounted, setMounted] = useState(false);
   const [otpDigits, setOtpDigits] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +81,7 @@ function VerifyOtpContent() {
         ? sessionStorage.getItem("kaamsetu_pending_role")
         : null;
 
-      const verifiedUser = await verifyOtp(effectivePhone, otpString);
+      const verifiedUser = await (isSignup ? signupVerifyOtp : verifyOtp)(effectivePhone, otpString);
 
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("kaamsetu_pending_role");
@@ -101,7 +103,7 @@ function VerifyOtpContent() {
       if (requestedRole === "worker" && verifiedUser.role === "CUSTOMER") {
         router.replace("/worker/onboarding");
       } else if (verifiedUser.role === "WORKER") {
-        router.replace("/worker");
+        router.replace(isSignup ? "/worker/onboarding" : "/worker");
       } else if (verifiedUser.role === "ADMIN" || verifiedUser.role === "SUPPORT") {
         router.replace("/admin");
       } else {

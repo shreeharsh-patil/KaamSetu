@@ -306,6 +306,36 @@ describe('Production Authentication & Identity Management', () => {
       expect(updatedUser!.email).toBe('suresh@prodauthtest.com');
     });
 
+    it('shows the saved name on the customer profile, including one created before the name', async () => {
+      const userDoc = await UserModel.create({
+        phoneNumber: '+919888900029',
+        role: UserRole.CUSTOMER,
+        status: UserStatus.ACTIVE,
+        phoneVerified: true,
+      });
+      await request(app).post('/api/v1/auth/request-otp').send({ phone: '9888900029' });
+      const otp = DevOTPProvider.getLastSentOTP('+919888900029')!;
+      const login = await request(app)
+        .post('/api/v1/auth/verify-otp')
+        .send({ phone: '9888900029', otp });
+      const auth = `Bearer ${login.body.data.accessToken}`;
+      const shownName = async () =>
+        (await request(app).get('/api/v1/customers/me').set('Authorization', auth)).body.data.displayName;
+
+      expect(await shownName()).toBe('Customer');
+
+      // Account named while its profile still holds the placeholder.
+      await UserModel.updateOne({ _id: userDoc._id }, { firstName: 'Asha', lastName: 'Naik' });
+      expect(await shownName()).toBe('Asha Naik');
+
+      await request(app)
+        .post('/api/v1/auth/complete-profile')
+        .set('Authorization', auth)
+        .send({ firstName: 'Meera', lastName: 'Dessai', email: 'meera@prodauthtest.com' })
+        .expect(200);
+      expect(await shownName()).toBe('Meera Dessai');
+    });
+
     it('should reject complete-profile if email is already used by another account (409 Conflict)', async () => {
       // User 1 already has the email
       await UserModel.create({

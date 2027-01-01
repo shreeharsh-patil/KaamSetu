@@ -2,10 +2,12 @@
 
 import { useState, Suspense, useEffect, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { safeRedirect } from "@/features/auth/safe-redirect";
 import { useAuth } from "@/features/auth/use-auth";
+import { CUSTOMER_PROFILE_KEY } from "@/features/customer/api";
 import { ApiError } from "@/lib/api/errors";
 import { AuthCard, AuthSkeleton } from "@/features/auth/components/auth-card";
 import { NameFields } from "@/features/auth/components/name-fields";
@@ -14,6 +16,7 @@ import { FormError } from "@/features/auth/components/form-error";
 
 function CompleteProfileContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const redirect = safeRedirect(searchParams.get("redirect"));
   const isEditMode = searchParams.get("edit") === "1";
@@ -82,6 +85,8 @@ function CompleteProfileContent() {
         lastName: lastName.trim(),
         email: email.trim().toLowerCase(),
       });
+
+      void queryClient.invalidateQueries({ queryKey: CUSTOMER_PROFILE_KEY });
 
       // Role-based redirect
       if (isEditMode) {

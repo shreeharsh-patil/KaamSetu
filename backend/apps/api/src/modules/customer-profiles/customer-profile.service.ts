@@ -11,6 +11,13 @@ import type {
 } from '@kaamsetu/types';
 import { NotFoundError, ConflictError } from '../../errors/index.js';
 
+const DEFAULT_NAME = 'Customer';
+
+/** The user's real name. `fullName` is no use here: it falls back to the phone number. */
+function realName(user: { firstName?: string | null; lastName?: string | null } | null): string {
+  return [user?.firstName, user?.lastName].filter(Boolean).join(' ').trim();
+}
+
 export class CustomerProfileService {
   constructor(
     private readonly customerRepo: ICustomerProfileRepository = customerProfileRepository,
@@ -27,9 +34,15 @@ export class CustomerProfileService {
 
       profile = await this.customerRepo.create({
         userId,
-        displayName: 'Customer',
+        displayName: realName(user) || DEFAULT_NAME,
         savedAddresses: [],
       });
+    } else if (profile.displayName === DEFAULT_NAME) {
+      // Profiles created before the account had a name still carry the placeholder.
+      const name = realName(await this.userRepo.findById(userId));
+      if (name) {
+        profile = (await this.customerRepo.updateByUserId(userId, { displayName: name })) ?? profile;
+      }
     }
     return profile;
   }
